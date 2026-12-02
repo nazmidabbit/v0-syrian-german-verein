@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { Trash2, Pencil, Plus, X, Loader2, CalendarDays, LogIn, Upload, ImageIcon, ArrowLeft, ArrowRight, KeyRound, Video, Shield } from "lucide-react"
+import { Trash2, Pencil, Plus, X, Loader2, CalendarDays, LogIn, Upload, ImageIcon, ArrowLeft, ArrowRight, KeyRound, Video, Shield, Ticket } from "lucide-react"
 import { uploadFile } from "@/lib/upload-client"
 
 interface Event {
@@ -272,6 +272,10 @@ export default function AdminEventsPage() {
     try {
       const res = await fetch(`/api/events/${id}`, { method: "DELETE" })
       if (res.ok) loadEvents()
+      else {
+        const data = await res.json().catch(() => ({}))
+        if (data.error) alert(data.error)
+      }
     } catch { /* ignore */ }
   }
 
@@ -638,6 +642,11 @@ export default function AdminEventsPage() {
                     </div>
                     {canEdit && (
                       <div className="flex gap-2 flex-shrink-0">
+                        <Button asChild variant="outline" size="sm" title="Tickets" aria-label="Tickets">
+                          <a href={`/admin/tickets?event=${event.id}`}>
+                            <Ticket className="h-4 w-4" />
+                          </a>
+                        </Button>
                         <Button variant="outline" size="sm" onClick={() => handleEdit(event)}>
                           <Pencil className="h-4 w-4" />
                         </Button>

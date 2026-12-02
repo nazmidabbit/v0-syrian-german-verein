@@ -67,6 +67,14 @@ export async function DELETE(
       .eq('id', id);
 
     if (error) {
+      // Bestellungen haengen an der Veranstaltung (RESTRICT) — bezahlte
+      // Tickets duerfen nicht still mit ihr verschwinden
+      if (error.code === '23503') {
+        return NextResponse.json(
+          { error: 'Zu dieser Veranstaltung gibt es Ticketbestellungen. Bitte stattdessen den Ticketverkauf abschalten.' },
+          { status: 409 },
+        );
+      }
       return NextResponse.json({ error: 'Event nicht gefunden.' }, { status: 404 });
     }
 

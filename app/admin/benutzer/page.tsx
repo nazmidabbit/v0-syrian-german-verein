@@ -7,7 +7,7 @@ import { Footer } from "@/components/footer"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Trash2, Loader2, Users, LogIn, Shield, ShieldCheck, Eye, CheckCircle, XCircle, CalendarDays, ListTodo, Newspaper, ImageIcon, Mail, Presentation, Vote, UserCircle, UserPlus, Building2, ClipboardList } from "lucide-react"
+import { Trash2, Loader2, Users, LogIn, Shield, ShieldCheck, Eye, CheckCircle, XCircle, CalendarDays, ListTodo, Newspaper, ImageIcon, Mail, Presentation, Vote, UserCircle, UserPlus, Building2, ClipboardList, Ticket } from "lucide-react"
 
 interface User {
   id: string
@@ -36,6 +36,7 @@ const PAGES = [
   { value: "bueros", label: "Büros", icon: Building2 },
   { value: "formulare", label: "Formulare", icon: ClipboardList },
   { value: "teilnehmer", label: "Teilnehmer", icon: Presentation },
+  { value: "tickets", label: "Tickets", icon: Ticket },
   { value: "bilder", label: "Bilder", icon: ImageIcon },
   { value: "mailbox", label: "Mailbox", icon: Mail },
 ]

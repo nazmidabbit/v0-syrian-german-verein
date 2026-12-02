@@ -6,6 +6,7 @@ import { Footer } from "@/components/footer"
 import { Button } from "@/components/ui/button"
 import { EventImageGallery } from "@/components/event-image-gallery"
 import { ShareButton } from "@/components/share-button"
+import { TicketShop } from "@/components/ticket-shop"
 import { useLanguage } from "@/components/language-provider"
 import { buildEventIcs, downloadIcs } from "@/lib/ics"
 import { SITE_URL } from "@/lib/site"
@@ -135,6 +136,8 @@ export function EventDetail({ event }: { event: EventDetailData }) {
                     )}
                   </div>
                 )}
+
+                <TicketShop eventId={event.id} />
 
                 <div className="mt-8 pt-6 border-t border-border flex flex-wrap items-center gap-3">
                   <ShareButton title={title} text={t.events.shareText} url={path} />

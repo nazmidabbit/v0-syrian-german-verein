@@ -35,10 +35,14 @@ import {
 } from "@/lib/participants"
 
 interface FormOption {
+  // Formular-ID, oder "tickets:<Veranstaltungs-ID>" fuer gekaufte Tickets
   id: string
   title: string
   submission_count: number
+  checked_in?: number
 }
+
+const TICKETS = "tickets:"
 
 type Outcome = "checkedIn" | "already" | "cancelled" | "unknown" | "unreadable" | "undone"
 
@@ -47,6 +51,8 @@ interface ScanResult {
   participant: Participant | null
   code: string
   at: number
+  // Zusatz bei unbekanntem Code, etwa: Ticket fuer eine andere Veranstaltung
+  note?: string
 }
 
 // Derselbe Code darf nicht bei jedem Kamerabild erneut gebucht werden
@@ -220,13 +226,28 @@ export default function AdminEinlassPage() {
 
   const loadForms = useCallback(async () => {
     try {
-      const res = await fetch("/api/admin/participants")
-      if (!res.ok) {
+      // Anmeldeformulare und Veranstaltungen mit Ticketverkauf — beides
+      // laesst sich am Eingang scannen
+      const [formsRes, ticketsRes] = await Promise.all([
+        fetch("/api/admin/participants"),
+        fetch("/api/admin/tickets"),
+      ])
+      if (!formsRes.ok && !ticketsRes.ok) {
         setAccessError("Keine Berechtigung für Teilnehmer.")
         return
       }
-      const data = await res.json()
-      const list: FormOption[] = data.forms || []
+      const formList: FormOption[] = formsRes.ok ? (await formsRes.json()).forms || [] : []
+      const ticketEvents: { id: string; title: string; tickets_enabled: boolean; sold: number; checkedIn: number }[] =
+        ticketsRes.ok ? (await ticketsRes.json()).events || [] : []
+      const ticketList: FormOption[] = ticketEvents
+        .filter((e) => e.tickets_enabled || e.sold > 0)
+        .map((e) => ({
+          id: `${TICKETS}${e.id}`,
+          title: `Tickets: ${e.title}`,
+          submission_count: e.sold,
+          checked_in: e.checkedIn,
+        }))
+      const list = [...ticketList, ...formList]
       setForms(list)
       const preferred = list.find((f) => f.submission_count > 0) || list[0]
       if (preferred) setFormId(preferred.id)
@@ -236,6 +257,14 @@ export default function AdminEinlassPage() {
   }, [])
 
   const loadCounts = useCallback(async (id: string) => {
+    if (id.startsWith(TICKETS)) {
+      // Zahlen kommen bei Tickets schon mit der Auswahlliste
+      const option = forms.find((f) => f.id === id)
+      setFields([])
+      setTotal(option?.submission_count || 0)
+      setCheckedIn(option?.checked_in || 0)
+      return
+    }
     try {
       const res = await fetch(`/api/admin/participants/${id}`)
       if (!res.ok) return
@@ -246,7 +275,7 @@ export default function AdminEinlassPage() {
     } catch {
       // Zahlen sind Beiwerk — der Scan funktioniert auch ohne
     }
-  }, [])
+  }, [forms])
 
   useEffect(() => {
     checkAuth()
@@ -264,11 +293,17 @@ export default function AdminEinlassPage() {
       busyRef.current = true
       setBusy(true)
       try {
-        const res = await fetch("/api/admin/participants/checkin", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ formId, code, action }),
-        })
+        const res = formId.startsWith(TICKETS)
+          ? await fetch("/api/admin/tickets/checkin", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ eventId: formId.slice(TICKETS.length), code, action }),
+            })
+          : await fetch("/api/admin/participants/checkin", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ formId, code, action }),
+            })
         if (!res.ok) {
           setAccessError("Check-in fehlgeschlagen.")
           return
@@ -292,6 +327,10 @@ export default function AdminEinlassPage() {
           participant: data.participant || null,
           code,
           at: Date.now(),
+          note:
+            data.reason === "otherEvent"
+              ? `Gültiges Ticket, aber für eine andere Veranstaltung${data.eventTitle ? `: ${data.eventTitle}` : ""}.`
+              : undefined,
         }
 
         setResult(entry)
@@ -374,15 +413,52 @@ export default function AdminEinlassPage() {
 
   useEffect(() => stopCamera, [stopCamera])
 
-  // Wer den QR-Code mit der Handykamera scannt, landet mit ?c=… hier
+  // Wer den QR-Code mit der Handykamera scannt, landet mit ?c=… (Ausweis)
+  // oder ?t=… (gekauftes Ticket) hier
+  const ticketLinkRef = useRef<"idle" | "looking" | "ready">("idle")
   useEffect(() => {
     if (!formId) return
-    const code = new URLSearchParams(window.location.search).get("c")
+    const search = new URLSearchParams(window.location.search)
+    const code = search.get("c")
+    const ticket = search.get("t")
+
     if (code) {
       submitCode(code)
       window.history.replaceState(null, "", window.location.pathname)
+      return
     }
-  }, [formId, submitCode])
+    if (!ticket) return
+
+    // Ein Ticket gehoert zu einer bestimmten Veranstaltung — erst die
+    // richtige auswaehlen, dann einchecken
+    if (ticketLinkRef.current === "idle") {
+      ticketLinkRef.current = "looking"
+      fetch("/api/admin/tickets/checkin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: ticket, action: "lookup" }),
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          const target = data?.eventId ? `${TICKETS}${data.eventId}` : ""
+          ticketLinkRef.current = "ready"
+          if (target && target !== formId && forms.some((f) => f.id === target)) {
+            setFormId(target) // loest diesen Effekt erneut aus
+          } else {
+            // Schon richtig ausgewaehlt oder unbekannt — unbekannt meldet der Scan rot
+            window.history.replaceState(null, "", window.location.pathname)
+            submitCode(ticket)
+          }
+        })
+        .catch(() => (ticketLinkRef.current = "ready"))
+      return
+    }
+
+    if (ticketLinkRef.current === "ready") {
+      window.history.replaceState(null, "", window.location.pathname)
+      submitCode(ticket)
+    }
+  }, [formId, forms, submitCode])
 
   const onManualSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -487,12 +563,14 @@ export default function AdminEinlassPage() {
                 >
                   {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
                 </Button>
-                <Button asChild variant="outline" className="gap-2">
-                  <Link href={`/admin/einlass/ausweise${formId ? `?form=${formId}` : ""}`}>
-                    <IdCard className="h-4 w-4" />
-                    Ausweise drucken
-                  </Link>
-                </Button>
+                {!formId.startsWith(TICKETS) && (
+                  <Button asChild variant="outline" className="gap-2">
+                    <Link href={`/admin/einlass/ausweise${formId ? `?form=${formId}` : ""}`}>
+                      <IdCard className="h-4 w-4" />
+                      Ausweise drucken
+                    </Link>
+                  </Button>
+                )}
               </div>
             </div>
 
@@ -591,7 +669,7 @@ export default function AdminEinlassPage() {
                       </div>
                     ) : (
                       <p className="mt-3 text-base opacity-90">
-                        Dieser Code gehört zu niemandem auf der Teilnehmerliste.
+                        {result.note || "Dieser Code gehört zu niemandem auf der Teilnehmerliste."}
                       </p>
                     )}
 
