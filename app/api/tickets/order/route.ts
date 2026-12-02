@@ -14,7 +14,7 @@ import {
   sendPendingMail,
 } from '@/lib/tickets-server';
 import { isInstantMethod, ticketPagePath, type OrderItem } from '@/lib/tickets';
-import { createPaypalOrder } from '@/lib/paypal';
+import { createPaypalOrder, PaypalError } from '@/lib/paypal';
 
 export const dynamic = 'force-dynamic';
 
@@ -139,9 +139,12 @@ export async function POST(request: Request) {
         await supabase.from('ticket_orders').update({ paypal_order_id: paypal.paypalOrderId }).eq('id', order.id);
         return NextResponse.json({ redirect: paypal.approveUrl });
       } catch (paypalError) {
-        console.error('PayPal-Checkout:', (paypalError as Error)?.message);
+        // PayPals Kurzcode (z. B. AUTH, INVALID_PARAMETER_SYNTAX) hilft bei der
+        // Fehlersuche und verraet nichts Vertrauliches
+        const reason = paypalError instanceof PaypalError ? paypalError.issue || String(paypalError.status) : 'UNKNOWN';
+        console.error('PayPal-Checkout:', reason, (paypalError as Error)?.message);
         await supabase.from('ticket_orders').update({ status: 'cancelled' }).eq('id', order.id);
-        return NextResponse.json({ error: 'paymentError' }, { status: 502 });
+        return NextResponse.json({ error: 'paymentError', reason }, { status: 502 });
       }
     }
 
