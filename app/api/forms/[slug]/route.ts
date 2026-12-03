@@ -3,8 +3,8 @@ import crypto from 'crypto';
 import { z } from 'zod';
 import { getSupabase } from '@/lib/supabase';
 import { rateLimit } from '@/lib/rate-limit';
-import { issueFormToken, verifyFormToken, hashIp, getClientIp } from '@/lib/form-token';
-import { validateSubmission, MAX_PHOTO_DATA_URL_LENGTH, type FormFieldDef } from '@/lib/forms';
+import { issueFormToken, verifyFormToken, hashIp, getClientIp, passKey } from '@/lib/form-token';
+import { validateSubmission, personsOf, MAX_PHOTO_DATA_URL_LENGTH, type FormFieldDef } from '@/lib/forms';
 import { SITE_URL } from '@/lib/site';
 
 export const dynamic = 'force-dynamic';
@@ -17,57 +17,83 @@ const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 
 const GENERIC_ERROR = { error: 'serverError' } as const;
 
-// Laufende Teilnehmernummer fuer die naechste Anmeldung — zugleich die
-// Referenznummer in der Bestaetigungsmail und am Einlass.
-// Nummeriert wird, wenn das Formular schon Nummern hat oder zu einer
-// Veranstaltung gehoert (startIfNone) — sonst bekaeme jedes Formular
-// ungefragt Nummern.
-async function naechsteTeilnehmerNummer(formId: string, startIfNone: boolean): Promise<string> {
+// Laufende Teilnehmernummer — zugleich die Referenznummer in der
+// Bestaetigungsmail und am Einlass. Eine Anmeldung mit mehreren Personen
+// belegt einen zusammenhaengenden Block: teilnehmer_nr ist die erste,
+// teilnehmer_nr_bis die letzte Nummer.
+interface Nummernblock {
+  id: string;
+  created_at: string;
+  von: number;
+  bis: number;
+}
+
+async function vergebeneNummern(formId: string): Promise<Nummernblock[] | null> {
   const { data, error } = await getSupabase()
     .from('form_submissions')
-    .select('nr:data->>teilnehmer_nr')
+    .select('id, created_at, nr:data->>teilnehmer_nr, bis:data->>teilnehmer_nr_bis')
     .eq('form_id', formId)
     .limit(5000);
 
-  if (error || !data) return '';
+  if (error || !data) return null;
 
-  // Die Nummern liegen als Text im JSON, deshalb wird das Maximum hier
-  // gerechnet und nicht von der Datenbank sortiert ("99" > "207" als Text).
-  let hoechste = 0;
-  for (const zeile of data as Array<{ nr: string | null }>) {
-    const nr = Number(zeile.nr);
-    if (Number.isFinite(nr) && nr > hoechste) hoechste = nr;
+  // Die Nummern liegen als Text im JSON, deshalb wird hier gerechnet und
+  // nicht von der Datenbank sortiert ("99" > "207" als Text).
+  const blocks: Nummernblock[] = [];
+  for (const zeile of data as Array<{ id: string; created_at: string; nr: string | null; bis: string | null }>) {
+    const von = Number(zeile.nr);
+    if (!zeile.nr || !Number.isFinite(von)) continue;
+    const bis = Number(zeile.bis);
+    blocks.push({ id: zeile.id, created_at: zeile.created_at, von, bis: zeile.bis && bis > von ? bis : von });
   }
-  return hoechste || startIfNone ? String(hoechste + 1) : '';
+  return blocks;
 }
 
-// Zwei gleichzeitige Anmeldungen koennen dieselbe Nummer ziehen. Die fruehere
-// behaelt sie, die spaetere bekommt die naechste freie — sonst faende der
-// Einlass unter der Nummer zwei Personen.
-async function nummerEindeutigMachen(
+// Erste freie Nummer. Nummeriert wird, wenn das Formular schon Nummern hat
+// oder zu einer Veranstaltung gehoert (startIfNone) — sonst bekaeme jedes
+// Formular ungefragt Nummern. 0 heisst: keine Nummer.
+function naechsteNummer(blocks: Nummernblock[] | null, startIfNone: boolean): number {
+  if (!blocks) return 0;
+  const hoechste = blocks.reduce((max, b) => Math.max(max, b.bis), 0);
+  return hoechste || startIfNone ? hoechste + 1 : 0;
+}
+
+function mitNummern(data: Record<string, string | boolean>, von: number, persons: number) {
+  const next: Record<string, string | boolean> = { ...data, teilnehmer_nr: String(von) };
+  if (persons > 1) next.teilnehmer_nr_bis = String(von + persons - 1);
+  else delete next.teilnehmer_nr_bis;
+  return next;
+}
+
+// Zwei gleichzeitige Anmeldungen koennen dieselben Nummern ziehen. Die
+// fruehere behaelt sie, die spaetere bekommt den naechsten freien Block —
+// sonst faende der Einlass unter einer Nummer zwei Anmeldungen.
+async function nummernEindeutigMachen(
   formId: string,
   id: string,
-  nr: string,
+  von: number,
+  persons: number,
   data: Record<string, string | boolean>,
-): Promise<string> {
-  const supabase = getSupabase();
-  let current = nr;
+): Promise<number> {
+  let current = von;
   for (let versuch = 0; versuch < 3; versuch++) {
-    const { data: same } = await supabase
-      .from('form_submissions')
-      .select('id')
-      .eq('form_id', formId)
-      .eq('data->>teilnehmer_nr', current)
-      .order('created_at', { ascending: true })
-      .order('id', { ascending: true });
-    if (!same || same.length < 2 || same[0].id === id) return current;
+    const blocks = await vergebeneNummern(formId);
+    const mine = blocks?.find((b) => b.id === id);
+    if (!blocks || !mine) return current;
 
-    const next = await naechsteTeilnehmerNummer(formId, true);
-    if (!next) return current;
-    current = next;
-    await supabase
+    const kollision = blocks.some(
+      (b) =>
+        b.id !== id &&
+        b.von <= mine.bis &&
+        b.bis >= mine.von &&
+        (b.created_at < mine.created_at || (b.created_at === mine.created_at && b.id < id)),
+    );
+    if (!kollision) return current;
+
+    current = naechsteNummer(blocks.filter((b) => b.id !== id), true);
+    await getSupabase()
       .from('form_submissions')
-      .update({ data: { ...data, teilnehmer_nr: current } })
+      .update({ data: mitNummern(data, current, persons) })
       .eq('id', id);
   }
   return current;
@@ -128,20 +154,37 @@ interface RegistrationForm {
 
 // Anmeldestand: Anmeldeschluss vorbei, Plaetze belegt, Restplaetze.
 // Gezaehlt wird nur bei gesetztem Limit — sonst ist die Zahl belanglos.
-async function registrationState(form: RegistrationForm) {
+// Hat das Formular ein Feld "Anzahl Personen", zaehlen die Personen und
+// nicht die Anmeldungen.
+async function registrationState(form: RegistrationForm, fields: FormFieldDef[]) {
   const closed = form.closes_at ? new Date(form.closes_at).getTime() < Date.now() : false;
 
   if (!form.max_participants) {
     return { closed, isFull: false, remaining: null as number | null };
   }
 
-  const { count } = await getSupabase()
-    .from('form_submissions')
-    .select('*', { count: 'exact', head: true })
-    .eq('form_id', form.id)
-    .eq('status', 'confirmed');
+  const personsField = fields.find((f) => f.field_type === 'persons');
+  let confirmed = 0;
+  if (personsField) {
+    const { data } = await getSupabase()
+      .from('form_submissions')
+      .select(`p:data->>${personsField.field_key}`)
+      .eq('form_id', form.id)
+      .eq('status', 'confirmed')
+      .limit(5000);
+    for (const zeile of (data || []) as unknown as Array<{ p: string | null }>) {
+      const n = Number(zeile.p);
+      confirmed += Number.isInteger(n) && n >= 1 ? n : 1;
+    }
+  } else {
+    const { count } = await getSupabase()
+      .from('form_submissions')
+      .select('*', { count: 'exact', head: true })
+      .eq('form_id', form.id)
+      .eq('status', 'confirmed');
+    confirmed = count || 0;
+  }
 
-  const confirmed = count || 0;
   return {
     closed,
     isFull: confirmed >= form.max_participants,
@@ -169,7 +212,7 @@ export async function GET(
       return NextResponse.json({ error: 'notFound' }, { status: 404 });
     }
 
-    const state = await registrationState(loaded.form as RegistrationForm);
+    const state = await registrationState(loaded.form as RegistrationForm, loaded.fields);
 
     return NextResponse.json({
       ...loaded,
@@ -286,7 +329,7 @@ export async function POST(
     }
 
     const supabase = getSupabase();
-    const state = await registrationState(loaded.form as RegistrationForm);
+    const state = await registrationState(loaded.form as RegistrationForm, loaded.fields);
 
     if (state.closed) {
       return NextResponse.json({ error: 'closed' }, { status: 409 });
@@ -317,11 +360,16 @@ export async function POST(
       }
     }
 
-    // Ausgebucht: entweder Warteliste oder Absage
+    // Ausgebucht: entweder Warteliste oder Absage. Eine Gruppe, die nicht
+    // mehr ganz hineinpasst, wird nicht geteilt.
+    const hasPersonsField = loaded.fields.some((f) => f.field_type === 'persons');
+    const persons = personsOf(loaded.fields, result.cleaned);
     let status = 'confirmed';
-    if (state.isFull) {
+    if (state.isFull || (state.remaining !== null && persons > state.remaining)) {
       if (!loaded.form.waitlist_enabled) {
-        return NextResponse.json({ error: 'full' }, { status: 409 });
+        return state.isFull
+          ? NextResponse.json({ error: 'full' }, { status: 409 })
+          : NextResponse.json({ error: 'tooMany', left: state.remaining }, { status: 409 });
       }
       status = 'waitlist';
     }
@@ -332,8 +380,8 @@ export async function POST(
 
     // Teilnehmernummer vergeben, bevor gespeichert wird — sonst fehlt sie
     // spaeter auf der QR-Karte.
-    let teilnehmerNr = await naechsteTeilnehmerNummer(loaded.form.id, Boolean(loaded.form.event_id));
-    if (teilnehmerNr) result.cleaned['teilnehmer_nr'] = teilnehmerNr;
+    let ersteNr = naechsteNummer(await vergebeneNummern(loaded.form.id), Boolean(loaded.form.event_id));
+    if (ersteNr) result.cleaned = mitNummern(result.cleaned, ersteNr, persons);
 
     const { data: inserted, error: insertError } = await supabase
       .from('form_submissions')
@@ -353,20 +401,30 @@ export async function POST(
       return NextResponse.json(GENERIC_ERROR, { status: 500 });
     }
 
-    if (teilnehmerNr) {
-      teilnehmerNr = await nummerEindeutigMachen(loaded.form.id, inserted.id, teilnehmerNr, result.cleaned);
+    if (ersteNr) {
+      ersteNr = await nummernEindeutigMachen(loaded.form.id, inserted.id, ersteNr, persons, result.cleaned);
     }
+    const teilnehmerNr = ersteNr ? String(ersteNr) : '';
+    const letzteNr = ersteNr && persons > 1 ? String(ersteNr + persons - 1) : '';
 
     // Einlass-Ausweis in der Bestaetigung: nur fuer bestaetigte Anmeldungen
     // mit Nummer. Wer auf der Warteliste steht, hat noch keinen Platz.
     const siteBase = (process.env.NEXT_PUBLIC_BASE_URL || SITE_URL).replace(/\/+$/, '');
     const pass =
       status === 'confirmed' && teilnehmerNr
-        ? { qrUrl: `${siteBase}/admin/einlass?c=${inserted.id}`, nr: teilnehmerNr }
+        ? {
+            qrUrl: `${siteBase}/admin/einlass?c=${inserted.id}`,
+            nr: teilnehmerNr,
+            nrBis: letzteNr,
+            // Personenzahl nur nennen, wenn das Formular danach fragt
+            persons: hasPersonsField ? persons : undefined,
+            pageUrl: `${siteBase}/anmeldung/${inserted.id}?k=${passKey(inserted.id)}`,
+          }
         : undefined;
 
     // Eingangsbestaetigung an die ausfuellende Person, wenn das Formular ein
     // E-Mail-Feld hat — Fehler dabei duerfen die Einsendung nicht scheitern lassen
+    let mailed = false;
     if (process.env.SMTP_HOST && submitterEmail) {
       const isAr = parsed.data.locale === 'ar';
       const formTitle = isAr && loaded.form.title_ar ? loaded.form.title_ar : loaded.form.title;
@@ -382,12 +440,22 @@ export async function POST(
           status === 'waitlist',
           pass,
         );
+        mailed = true;
       } catch (mailError) {
         console.error('Formular-Bestaetigungsmail fehlgeschlagen:', mailError);
       }
     }
 
-    return NextResponse.json({ ok: true, status, nr: pass?.nr });
+    return NextResponse.json({
+      ok: true,
+      status,
+      nr: pass?.nr,
+      nrBis: pass?.nrBis || undefined,
+      persons: hasPersonsField ? persons : undefined,
+      // Nur dann darf die Seite "wir haben Ihnen eine E-Mail geschickt" sagen
+      mailed,
+      hasPass: Boolean(pass),
+    });
   } catch {
     return NextResponse.json(GENERIC_ERROR, { status: 500 });
   }

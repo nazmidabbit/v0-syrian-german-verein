@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getSupabase } from '@/lib/supabase';
 import { getAuthUser, hasPermission } from '@/lib/auth';
-import { FIELD_TYPES } from '@/lib/forms';
+import { FIELD_TYPES, hasOptions } from '@/lib/forms';
 
 const idSchema = z.string().uuid();
 
@@ -57,12 +57,19 @@ export async function PUT(
       return NextResponse.json({ error: 'Feldschlüssel müssen eindeutig sein.' }, { status: 400 });
     }
     for (const field of parsed.data.fields) {
-      if (field.fieldType === 'select' && field.options.length === 0) {
+      if (hasOptions(field.fieldType) && field.options.length === 0) {
         return NextResponse.json(
           { error: `Auswahlfeld "${field.label}" braucht mindestens eine Option.` },
           { status: 400 },
         );
       }
+    }
+
+    if (parsed.data.fields.filter((f) => f.fieldType === 'persons').length > 1) {
+      return NextResponse.json(
+        { error: 'Ein Formular kann nur ein Feld "Anzahl Personen" haben.' },
+        { status: 400 },
+      );
     }
 
     const supabase = getSupabase();
@@ -71,6 +78,13 @@ export async function PUT(
     if (!form) {
       return NextResponse.json({ error: 'Formular nicht gefunden.' }, { status: 404 });
     }
+
+    // Bisheriger Stand — wird zurueckgeschrieben, falls das Speichern scheitert,
+    // damit das Formular nicht ohne Felder dasteht
+    const { data: previous } = await supabase
+      .from('form_fields')
+      .select('form_id, field_key, label, label_ar, field_type, options, options_ar, required, sort_order')
+      .eq('form_id', id);
 
     const { error: deleteError } = await supabase.from('form_fields').delete().eq('form_id', id);
     if (deleteError) {
@@ -93,7 +107,17 @@ export async function PUT(
       const { error: insertError } = await supabase.from('form_fields').insert(rows);
       if (insertError) {
         console.error('Felddefinition speichern fehlgeschlagen:', insertError.code);
-        return NextResponse.json({ error: 'Fehler beim Speichern.' }, { status: 500 });
+        if (previous && previous.length > 0) await supabase.from('form_fields').insert(previous);
+        // 23514: die Datenbank kennt den Feldtyp noch nicht
+        return NextResponse.json(
+          {
+            error:
+              insertError.code === '23514'
+                ? 'Dieser Feldtyp ist in der Datenbank noch nicht freigeschaltet. Bitte zuerst supabase-migrations/form-field-types.sql in Supabase ausführen.'
+                : 'Fehler beim Speichern.',
+          },
+          { status: 500 },
+        );
       }
     }
 

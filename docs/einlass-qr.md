@@ -46,6 +46,36 @@ Das gilt, wenn alle drei Punkte zutreffen:
 Formulare ohne Veranstaltung (z. B. eine Umfrage) schicken weiter die einfache
 Eingangsbestätigung.
 
+Die Mail enthält zusätzlich den Knopf **Einlass-Code anzeigen**. Er öffnet
+`/anmeldung/<id>?k=<Schlüssel>` – dieselbe Karte im Browser, falls das
+Mailprogramm Bilder unterdrückt. Ohne gültigen Schlüssel gibt es die Seite
+nicht. Nach dem Absenden sagt das Formular, dass diese Mail unterwegs ist, und
+bittet, auch im Spam-Ordner nachzusehen.
+
+### Mehrere Personen in einer Anmeldung
+
+Der Feldtyp **Anzahl Personen** (Feld-Maske, auch als Basisfeld) lässt die
+anmeldende Person wählen, wie viele kommen – sich selbst mitgezählt, höchstens
+20. Je Formular gibt es höchstens ein solches Feld.
+
+- Für jede Person wird eine fortlaufende Nummer reserviert: Wer zu viert kommt
+  und als Nächstes die 12 bekäme, erhält **12 – 15**. Gespeichert wird die
+  erste Nummer als `teilnehmer_nr`, die letzte als `teilnehmer_nr_bis`.
+- Bestätigungsmail, Erfolgsseite und Einlass-Karte nennen die Nummern und die
+  Zahl der angemeldeten Personen.
+- Die Höchstzahl der Teilnehmenden zählt Personen, nicht Anmeldungen. Passt
+  eine Gruppe nicht mehr ganz hinein, wird sie nicht geteilt: Warteliste oder
+  Hinweis, wie viele Plätze noch frei sind.
+- Es bleibt **ein** QR-Code für die ganze Gruppe. Am Eingang zeigt der Scan
+  groß „4 Personen"; eingecheckt wird die Anmeldung als Ganzes. Jede Nummer
+  des Blocks findet die Anmeldung.
+
+Ein gewöhnliches Zahlenfeld („Zahl") reserviert nichts – nur der Feldtyp
+„Anzahl Personen".
+
+Dieser Feldtyp und die **Mehrfachauswahl** brauchen einmalig
+`supabase-migrations/form-field-types.sql`.
+
 ## Vor der Veranstaltung
 
 1. **Ausweise drucken.** Admin → Einlass → „Ausweise drucken". Zehn Ausweise

@@ -522,6 +522,16 @@ export const translations = {
       errorDuplicate: "Mit dieser E-Mail-Adresse liegt bereits eine Anmeldung vor.",
       successWaitlistTitle: "Sie stehen auf der Warteliste",
       successWaitlistText: "Die Veranstaltung ist ausgebucht. Wir melden uns, sobald ein Platz frei wird.",
+      // Anmeldung mit Einlass-Code
+      successMailText: "Ihre Anmeldung ist bestätigt. Wir haben Ihnen eine E-Mail mit einem Bestätigungslink geschickt. Über diesen Link erhalten Sie Ihren Einlass-Code für den Saal.",
+      successSpamHint: "Keine E-Mail im Posteingang? Bitte schauen Sie auch im Spam-Ordner nach.",
+      successNoMailText: "Ihre Anmeldung ist bestätigt. Bitte notieren Sie Ihre Referenznummer und nennen Sie sie am Eingang.",
+      successNumber: "Referenznummer",
+      successNumbers: "Referenznummern",
+      successPersons: "Angemeldete Personen: {n}",
+      errorTooMany: "Für so viele Personen reichen die Plätze nicht mehr. Noch frei: {n}",
+      personsHint: "Sie selbst mitgezählt. Für jede Person wird eine Nummer reserviert.",
+      multiHint: "Mehrere Antworten möglich",
     },
 
     // Donations
@@ -1257,6 +1267,16 @@ export const translations = {
       errorDuplicate: "يوجد تسجيل مسبق بهذا البريد الإلكتروني.",
       successWaitlistTitle: "أنت على قائمة الانتظار",
       successWaitlistText: "اكتمل العدد حالياً. سنتواصل معك فور توفر مكان.",
+      // Anmeldung mit Einlass-Code
+      successMailText: "تم تأكيد تسجيلك. أرسلنا إليك بريداً إلكترونياً يحتوي على رابط التأكيد، ومن خلال هذا الرابط تحصل على رمز الدخول إلى الصالة.",
+      successSpamHint: "لم تجد الرسالة في صندوق الوارد؟ يرجى التحقق من مجلد الرسائل غير المرغوب فيها (Spam).",
+      successNoMailText: "تم تأكيد تسجيلك. يرجى تدوين رقمك المرجعي وذكره عند الدخول.",
+      successNumber: "الرقم المرجعي",
+      successNumbers: "الأرقام المرجعية",
+      successPersons: "عدد الأشخاص المسجّلين: {n}",
+      errorTooMany: "المقاعد المتبقية لا تكفي لهذا العدد من الأشخاص. المتبقي: {n}",
+      personsHint: "بمن فيهم أنت. يُحجز رقم لكل شخص.",
+      multiHint: "يمكن اختيار أكثر من إجابة",
     },
 
     // Donations

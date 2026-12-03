@@ -30,6 +30,8 @@ import {
   participantName,
   participantNameAr,
   participantNumber,
+  participantNumberTo,
+  participantPersons,
   type Participant,
   type ParticipantField,
 } from "@/lib/participants"
@@ -634,11 +636,19 @@ export default function AdminEinlassPage() {
                         <p className="text-3xl font-bold leading-tight">
                           {participantNumber(result.participant) && (
                             <span className="opacity-80 tabular-nums">
-                              #{participantNumber(result.participant)}{" "}
+                              #{participantNumber(result.participant)}
+                              {participantNumberTo(result.participant) &&
+                                `–${participantNumberTo(result.participant)}`}{" "}
                             </span>
                           )}
                           {participantName(fields, result.participant)}
                         </p>
+                        {participantPersons(result.participant) > 1 && (
+                          <p className="text-2xl font-bold bg-black/20 rounded-xl px-4 py-2 inline-block">
+                            {participantPersons(result.participant)} Personen ·{" "}
+                            <span dir="rtl">{participantPersons(result.participant)} أشخاص</span>
+                          </p>
+                        )}
                         {participantNameAr(result.participant) && (
                           <p className="text-2xl font-bold" dir="rtl">
                             {participantNameAr(result.participant)}

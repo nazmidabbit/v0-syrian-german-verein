@@ -174,7 +174,9 @@ export async function sendFormConfirmation(
   locale: 'de' | 'ar',
   waitlisted = false,
   // Einlass-Ausweis: QR-Code als Bild und Referenznummer (= Teilnehmernummer)
-  pass?: { qrUrl: string; nr: string },
+  // nrBis: letzte Nummer, wenn mehrere Personen angemeldet sind.
+  // pageUrl: Seite, die denselben Code im Browser zeigt.
+  pass?: { qrUrl: string; nr: string; nrBis?: string; persons?: number; pageUrl?: string },
 ) {
   const from = process.env.MAIL_FROM || process.env.SMTP_USER;
   const name = escapeHtml(firstName);
@@ -182,13 +184,38 @@ export async function sendFormConfirmation(
 
   const isAr = locale === 'ar';
   if (pass && !waitlisted) {
-    const nr = escapeHtml(pass.nr);
-    const qr = await QRCode.toBuffer(pass.qrUrl, { width: 480, margin: 2, errorCorrectionLevel: 'M' });
+    const nr = escapeHtml(pass.nrBis ? `${pass.nr} – ${pass.nrBis}` : pass.nr);
+    const persons = pass.persons;
+    const personsLine = persons
+      ? isAr
+        ? `عدد الأشخاص المسجّلين: <strong dir="ltr">${persons}</strong>`
+        : `Angemeldete Personen: <strong>${persons}</strong>`
+      : '';
+    const groupHint =
+      persons && persons > 1
+        ? isAr
+          ? 'هذا الرمز صالح لجميع الأشخاص المسجّلين معاً — يرجى الحضور معاً إلى المدخل.'
+          : 'Dieser Code gilt für alle angemeldeten Personen gemeinsam — bitte kommen Sie zusammen zum Eingang.'
+        : '';
+    const pageUrl = pass.pageUrl ? escapeHtml(pass.pageUrl) : '';
+    const pageButton = pageUrl
+      ? `<p style="text-align: center; margin: 24px 0;">
+            <a href="${pageUrl}" style="background: #166534; color: #fff; text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: bold; display: inline-block;">${isAr ? 'عرض رمز الدخول' : 'Einlass-Code anzeigen'}</a>
+          </p>
+          <p style="color: #666; font-size: 13px; line-height: 1.6;">${isAr ? 'إذا لم تظهر الصورة أعلاه، افتح الرابط التالي:' : 'Wird das Bild oben nicht angezeigt, öffnen Sie diesen Link:'}<br /><a href="${pageUrl}" style="color: #166534; word-break: break-all;" dir="ltr">${pageUrl}</a></p>`
+      : '';
+    const qr =await QRCode.toBuffer(pass.qrUrl, { width: 480, margin: 2, errorCorrectionLevel: 'M' });
     const hello = isAr ? (name ? `مرحباً ${name}،` : 'مرحباً،') : name ? `Hallo ${name},` : 'Guten Tag,';
     const text = isAr
       ? `شكراً لك — تم تأكيد تسجيلك في «${title}». يرجى إبراز رمز QR التالي عند الدخول، من الهاتف أو مطبوعاً.`
       : `vielen Dank — Ihre Anmeldung zu „${title}" ist bestätigt. Bitte zeigen Sie diesen QR-Code am Eingang vor, auf dem Handy oder ausgedruckt.`;
-    const refLabel = isAr ? 'الرقم المرجعي' : 'Referenznummer';
+    const refLabel = pass.nrBis
+      ? isAr
+        ? 'الأرقام المرجعية'
+        : 'Referenznummern'
+      : isAr
+        ? 'الرقم المرجعي'
+        : 'Referenznummer';
     const hint = isAr
       ? 'إذا تعذّر مسح الرمز، اذكر الرقم المرجعي عند الدخول.'
       : 'Falls der Code nicht gelesen werden kann, nennen Sie am Eingang Ihre Referenznummer.';
@@ -209,8 +236,11 @@ export async function sendFormConfirmation(
             <img src="cid:einlass-qr@sygs" width="240" height="240" alt="QR" style="display: block; margin: 0 auto;" />
             <p style="margin: 16px 0 4px; color: #666; font-size: 12px; letter-spacing: 1px;">${refLabel}</p>
             <p style="margin: 0; font-family: 'Courier New', monospace; font-size: 28px; font-weight: bold; letter-spacing: 2px;" dir="ltr">${nr}</p>
+            ${personsLine ? `<p style="margin: 16px 0 0; font-size: 16px; color: #333;">${personsLine}</p>` : ''}
           </div>
+          ${groupHint ? `<p style="line-height: 1.6;">${groupHint}</p>` : ''}
           <p style="color: #666; font-size: 14px; line-height: 1.6;">${hint}</p>
+          ${pageButton}
           <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;" />
           <p style="color: #999; font-size: 12px;">Syrische Gemeinschaft im Saarland - sygs.de</p>
         </div>

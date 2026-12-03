@@ -74,6 +74,19 @@ export function participantNumber(p: Participant): string {
   return typeof value === "string" ? value.trim() : ""
 }
 
+// Letzte Nummer, wenn die Anmeldung mehrere Personen umfasst
+export function participantNumberTo(p: Participant): string {
+  const value = p.data["teilnehmer_nr_bis"]
+  return typeof value === "string" ? value.trim() : ""
+}
+
+// Wie viele Personen mit dieser Anmeldung kommen
+export function participantPersons(p: Participant): number {
+  const von = Number(participantNumber(p))
+  const bis = Number(participantNumberTo(p))
+  return von && bis > von ? bis - von + 1 : 1
+}
+
 export function participantNameAr(p: Participant): string {
   const value = p.data["name_ar"]
   return typeof value === "string" ? value.trim() : ""

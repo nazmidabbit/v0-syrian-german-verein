@@ -10,7 +10,9 @@ export const FIELD_TYPES = [
   'date',
   'number',
   'select',
+  'multiselect',
   'checkbox',
+  'persons',
   'photo',
 ] as const;
 
@@ -24,9 +26,31 @@ export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
   date: 'Datum',
   number: 'Zahl',
   select: 'Auswahl (Dropdown)',
+  multiselect: 'Mehrfachauswahl (mehrere ankreuzbar)',
   checkbox: 'Ankreuzfeld',
+  persons: 'Anzahl Personen (reserviert Nummern)',
   photo: 'Foto (Bild-Upload)',
 };
+
+// Feldtypen mit Optionsliste
+export const hasOptions = (type: string) => type === 'select' || type === 'multiselect';
+
+// Mehrfachauswahl: der Browser schickt die gewaehlten Optionen zeilenweise,
+// gespeichert und angezeigt werden sie mit Komma getrennt.
+export const MULTI_SEPARATOR = '\n';
+
+// Obergrenze fuer eine Anmeldung mit mehreren Personen
+export const MAX_PERSONS = 20;
+
+// Personenzahl einer Anmeldung: Wert des Feldes vom Typ "persons", sonst 1
+export function personsOf(
+  fields: { field_key: string; field_type: string }[],
+  data: Record<string, unknown>,
+): number {
+  const field = fields.find((f) => f.field_type === 'persons');
+  const n = field ? Number(data[field.field_key]) : 1;
+  return Number.isInteger(n) && n >= 1 ? Math.min(n, MAX_PERSONS) : 1;
+}
 
 // Fotos kommen als Data-URL an (im Browser bereits verkleinert) und werden
 // serverseitig in den Storage geschoben. SVG ist bewusst nicht erlaubt,
@@ -68,6 +92,7 @@ export const BASE_FIELDS: Omit<FormFieldDef, 'sort_order'>[] = [
   { field_key: 'postal_code', label: 'PLZ', label_ar: 'الرمز البريدي', field_type: 'text', options: [], options_ar: [], required: false },
   { field_key: 'city', label: 'Ort', label_ar: 'المدينة', field_type: 'text', options: [], options_ar: [], required: false },
   { field_key: 'profession', label: 'Beruf', label_ar: 'المهنة', field_type: 'text', options: [], options_ar: [], required: false },
+  { field_key: 'anzahl_personen', label: 'Anzahl Personen', label_ar: 'عدد الأشخاص', field_type: 'persons', options: [], options_ar: [], required: true },
   { field_key: 'message', label: 'Nachricht', label_ar: 'رسالة', field_type: 'textarea', options: [], options_ar: [], required: false },
 ];
 
@@ -145,6 +170,22 @@ export function validateSubmission(
       continue;
     }
 
+    // Mehrfachauswahl: jede Zeile muss eine der Optionen sein, keine doppelt
+    if (field.field_type === 'multiselect') {
+      if (raw !== undefined && typeof raw !== 'string') return { ok: false, cleaned: {} };
+      const chosen = (raw ?? '')
+        .split(MULTI_SEPARATOR)
+        .map((v) => v.trim())
+        .filter(Boolean);
+      if (chosen.length === 0 && field.required) return { ok: false, cleaned: {} };
+      if (new Set(chosen).size !== chosen.length || chosen.some((v) => !field.options.includes(v))) {
+        return { ok: false, cleaned: {} };
+      }
+      // In der Reihenfolge des Formulars, nicht der Klicks
+      cleaned[field.field_key] = field.options.filter((o) => chosen.includes(o)).join(', ');
+      continue;
+    }
+
     if (raw !== undefined && typeof raw !== 'string') return { ok: false, cleaned: {} };
     const value = (raw ?? '').trim();
 
@@ -175,6 +216,12 @@ export function validateSubmission(
       case 'number':
         if (!NUMBER_PATTERN.test(value)) return { ok: false, cleaned: {} };
         break;
+      case 'persons': {
+        const n = Number(value);
+        if (!/^\d{1,2}$/.test(value) || n < 1 || n > MAX_PERSONS) return { ok: false, cleaned: {} };
+        cleaned[field.field_key] = String(n);
+        continue;
+      }
       case 'select':
         if (!field.options.includes(value)) return { ok: false, cleaned: {} };
         break;

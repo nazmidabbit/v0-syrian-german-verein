@@ -41,6 +41,19 @@ export function verifyFormToken(token: string, minAgeMs = 3_000, maxAgeMs = 2 * 
   return age >= minAgeMs && age <= maxAgeMs;
 }
 
+// Schluessel fuer die Seite mit dem Einlass-Code (/anmeldung/<id>?k=…).
+// Die Seite zeigt Name und QR-Code, deshalb reicht die ID allein nicht —
+// die steht auch im QR-Code selbst.
+export function passKey(submissionId: string): string {
+  return sign(`pass:${submissionId}`).slice(0, 24);
+}
+
+export function verifyPassKey(submissionId: string, key: string): boolean {
+  const expected = passKey(submissionId);
+  if (!SECRET || key.length !== expected.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(key), Buffer.from(expected));
+}
+
 // DSGVO-schonend: IP nie im Klartext speichern, nur gesalzener Hash
 export function hashIp(ip: string): string {
   return crypto.createHmac('sha256', `ip:${SECRET}`).update(ip).digest('hex').slice(0, 32);

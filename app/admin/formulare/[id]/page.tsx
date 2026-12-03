@@ -21,7 +21,7 @@ import {
   Shield,
   Trash2,
 } from "lucide-react"
-import { BASE_FIELDS, FIELD_TYPES, FIELD_TYPE_LABELS, slugify, type FieldType } from "@/lib/forms"
+import { BASE_FIELDS, FIELD_TYPES, FIELD_TYPE_LABELS, hasOptions, slugify, type FieldType } from "@/lib/forms"
 
 interface FormMeta {
   id: string
@@ -249,7 +249,7 @@ export default function AdminFormFieldsPage({ params }: { params: Promise<{ id: 
         setActionError("Jedes Feld braucht ein Label (Deutsch).")
         return
       }
-      if (field.fieldType === "select" && splitLines(field.optionsText).length === 0) {
+      if (hasOptions(field.fieldType) && splitLines(field.optionsText).length === 0) {
         setActionError(`Auswahlfeld "${field.label}" braucht mindestens eine Option (eine pro Zeile).`)
         return
       }
@@ -271,8 +271,8 @@ export default function AdminFormFieldsPage({ params }: { params: Promise<{ id: 
         label: field.label.trim(),
         labelAr: field.labelAr.trim(),
         fieldType: field.fieldType,
-        options: field.fieldType === "select" ? splitLines(field.optionsText) : [],
-        optionsAr: field.fieldType === "select" ? splitLines(field.optionsArText) : [],
+        options: hasOptions(field.fieldType) ? splitLines(field.optionsText) : [],
+        optionsAr: hasOptions(field.fieldType) ? splitLines(field.optionsArText) : [],
         required: field.required,
       }
     })
@@ -570,7 +570,15 @@ export default function AdminFormFieldsPage({ params }: { params: Promise<{ id: 
                           </div>
                         </div>
 
-                        {field.fieldType === "select" && (
+                        {field.fieldType === "persons" && (
+                          <p className="text-xs text-muted-foreground mt-3">
+                            Die anmeldende Person wählt, wie viele Personen kommen (sich selbst mitgezählt). Für jede
+                            Person wird eine fortlaufende Nummer reserviert; die Bestätigung nennt die Anzahl, und die
+                            Höchstzahl der Teilnehmenden zählt Personen statt Anmeldungen.
+                          </p>
+                        )}
+
+                        {hasOptions(field.fieldType) && (
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
                             <div>
                               <Label htmlFor={`options-${index}`}>Optionen (Deutsch, eine pro Zeile) *</Label>

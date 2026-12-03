@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { AlarmClock, CheckCircle2, FileQuestion, ImagePlus, Loader2, Send, Users, X } from "lucide-react"
 import { useLanguage } from "@/components/language-provider"
-import type { FormFieldDef } from "@/lib/forms"
+import { MAX_PERSONS, MULTI_SEPARATOR, type FormFieldDef } from "@/lib/forms"
 
 interface PublicForm {
   id: string
@@ -88,6 +88,8 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
   // Ergebnis der Anmeldung: bestaetigt oder Warteliste
   const [resultStatus, setResultStatus] = useState<"confirmed" | "waitlist">("confirmed")
   const [photoError, setPhotoError] = useState<Record<string, boolean>>({})
+  // Was die Erfolgsseite zeigt: Nummer(n), Personenzahl, ob eine Mail rausging
+  const [receipt, setReceipt] = useState<{ nr?: string; nrBis?: string; persons?: number; mailed?: boolean }>({})
 
   const loadForm = useCallback(async () => {
     try {
@@ -100,7 +102,8 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
         setRegistration(data.registration || null)
         const initial: Record<string, string | boolean> = {}
         for (const field of data.fields || []) {
-          initial[field.field_key] = field.field_type === "checkbox" ? false : ""
+          initial[field.field_key] =
+            field.field_type === "checkbox" ? false : field.field_type === "persons" ? "1" : ""
         }
         setValues(initial)
       } else {
@@ -170,6 +173,7 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
       if (res.ok) {
         const okData = await res.json().catch(() => ({}))
         setResultStatus(okData.status === "waitlist" ? "waitlist" : "confirmed")
+        setReceipt({ nr: okData.nr, nrBis: okData.nrBis, persons: okData.persons, mailed: okData.mailed === true })
         setStatus("sent")
         return
       }
@@ -182,6 +186,9 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
         await loadForm()
       } else if (data.error === "full") {
         setServerError(td.errorFull)
+        await loadForm()
+      } else if (data.error === "tooMany") {
+        setServerError(td.errorTooMany.replace("{n}", String(data.left ?? 0)))
         await loadForm()
       } else if (data.error === "duplicate") {
         setServerError(td.errorDuplicate)
@@ -218,6 +225,68 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
             {field.required ? " *" : ""}
           </span>
         </label>
+      )
+    }
+
+    if (field.field_type === "multiselect") {
+      const chosen = String(value ?? "").split(MULTI_SEPARATOR).filter(Boolean)
+      const toggle = (option: string, on: boolean) => {
+        const next = field.options.filter((o) => (o === option ? on : chosen.includes(o)))
+        setValue(key, next.join(MULTI_SEPARATOR))
+      }
+      return (
+        <fieldset>
+          <legend className="text-sm font-medium leading-none mb-1">
+            {label(field)}
+            {field.required ? " *" : ""}
+          </legend>
+          <p className="text-xs text-muted-foreground mb-2">{td.multiHint}</p>
+          <div className="flex flex-col gap-2">
+            {field.options.map((option, index) => (
+              <label key={option} className="flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="mt-1 h-4 w-4 accent-primary"
+                  checked={chosen.includes(option)}
+                  onChange={(e) => toggle(option, e.target.checked)}
+                />
+                <span className="text-sm text-foreground leading-relaxed">
+                  {locale === "ar" && field.options_ar[index] ? field.options_ar[index] : option}
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )
+    }
+
+    if (field.field_type === "persons") {
+      // Nie mehr anbieten, als noch Plaetze frei sind — ausser es gibt eine Warteliste
+      const left = registration?.remaining
+      const max =
+        typeof left === "number" && left > 0 && !registration?.waitlistEnabled
+          ? Math.min(MAX_PERSONS, left)
+          : MAX_PERSONS
+      return (
+        <div>
+          <Label htmlFor={`field-${key}`}>
+            {label(field)}
+            {field.required ? " *" : ""}
+          </Label>
+          <select
+            id={`field-${key}`}
+            className={SELECT_CLASSES}
+            value={String(value || "1")}
+            onChange={(e) => setValue(key, e.target.value)}
+          >
+            {Array.from({ length: max }, (_, i) => String(i + 1)).map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+          <p className="text-xs text-muted-foreground mt-1">{td.personsHint}</p>
+        </div>
       )
     }
 
@@ -342,8 +411,34 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
               {resultStatus === "waitlist" ? td.successWaitlistTitle : td.successTitle}
             </h1>
             <p className="text-lg text-muted-foreground leading-relaxed mb-8">
-              {resultStatus === "waitlist" ? td.successWaitlistText : td.successText}
+              {resultStatus === "waitlist"
+                ? td.successWaitlistText
+                : receipt.nr
+                  ? receipt.mailed
+                    ? td.successMailText
+                    : td.successNoMailText
+                  : td.successText}
             </p>
+            {resultStatus !== "waitlist" && receipt.nr && (
+              <div className="rounded-2xl border border-border bg-secondary px-6 py-5 mb-6">
+                <p className="text-xs tracking-widest text-muted-foreground uppercase">
+                  {receipt.nrBis ? td.successNumbers : td.successNumber}
+                </p>
+                <p className="font-mono text-3xl font-bold tracking-wider mt-1" dir="ltr">
+                  {receipt.nrBis ? `${receipt.nr} – ${receipt.nrBis}` : receipt.nr}
+                </p>
+                {receipt.persons ? (
+                  <p className="text-base text-foreground mt-3">
+                    {td.successPersons.replace("{n}", String(receipt.persons))}
+                  </p>
+                ) : null}
+              </div>
+            )}
+            {resultStatus !== "waitlist" && receipt.nr && receipt.mailed && (
+              <p className="text-sm text-orange-800 bg-orange-100 rounded-xl px-4 py-3 mb-8 leading-relaxed">
+                {td.successSpamHint}
+              </p>
+            )}
             <Button asChild size="lg">
               <Link href="/">{td.backHome}</Link>
             </Button>

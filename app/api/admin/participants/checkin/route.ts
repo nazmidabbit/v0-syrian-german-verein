@@ -70,9 +70,26 @@ export async function POST(request: Request) {
       .select('id, data, status, checked_in_at')
       .eq('form_id', formId);
 
-    const { data: found, error } = target.id
+    let { data: found, error } = target.id
       ? await query.eq('id', target.id).maybeSingle()
       : await query.eq('data->>teilnehmer_nr', target.nr).maybeSingle();
+
+    // Bei einer Gruppe gilt jede Nummer des Blocks, nicht nur die erste
+    if (!found && !error && target.nr) {
+      const { data: groups, error: groupError } = await supabase
+        .from('form_submissions')
+        .select('id, data, status, checked_in_at')
+        .eq('form_id', formId)
+        .not('data->>teilnehmer_nr_bis', 'is', null)
+        .limit(5000);
+      error = groupError;
+      const nr = Number(target.nr);
+      found =
+        (groups || []).find((g) => {
+          const d = g.data as Record<string, unknown>;
+          return nr >= Number(d.teilnehmer_nr) && nr <= Number(d.teilnehmer_nr_bis);
+        }) || null;
+    }
 
     if (error) {
       console.error('Einlass-Suche:', error.code);
