@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import QRCode from 'qrcode';
 
 // Wie der Verein in jeder Mail auftritt — Absenderzeile wie Fusszeile.
 // Einmal hier, damit der Name nicht wieder auseinanderlaeuft.
@@ -172,12 +173,52 @@ export async function sendFormConfirmation(
   formTitle: string,
   locale: 'de' | 'ar',
   waitlisted = false,
+  // Einlass-Ausweis: QR-Code als Bild und Referenznummer (= Teilnehmernummer)
+  pass?: { qrUrl: string; nr: string },
 ) {
   const from = process.env.MAIL_FROM || process.env.SMTP_USER;
   const name = escapeHtml(firstName);
   const title = escapeHtml(formTitle);
 
   const isAr = locale === 'ar';
+  if (pass && !waitlisted) {
+    const nr = escapeHtml(pass.nr);
+    const qr = await QRCode.toBuffer(pass.qrUrl, { width: 480, margin: 2, errorCorrectionLevel: 'M' });
+    const hello = isAr ? (name ? `مرحباً ${name}،` : 'مرحباً،') : name ? `Hallo ${name},` : 'Guten Tag,';
+    const text = isAr
+      ? `شكراً لك — تم تأكيد تسجيلك في «${title}». يرجى إبراز رمز QR التالي عند الدخول، من الهاتف أو مطبوعاً.`
+      : `vielen Dank — Ihre Anmeldung zu „${title}" ist bestätigt. Bitte zeigen Sie diesen QR-Code am Eingang vor, auf dem Handy oder ausgedruckt.`;
+    const refLabel = isAr ? 'الرقم المرجعي' : 'Referenznummer';
+    const hint = isAr
+      ? 'إذا تعذّر مسح الرمز، اذكر الرقم المرجعي عند الدخول.'
+      : 'Falls der Code nicht gelesen werden kann, nennen Sie am Eingang Ihre Referenznummer.';
+
+    await getTransporter().sendMail({
+      from: `"${ABSENDER}" <${from}>`,
+      to: email,
+      subject: isAr ? `تأكيد التسجيل: ${formTitle} - SYGS` : `Ihre Anmeldung: ${formTitle} - SYGS`,
+      attachments: [
+        { filename: `anmeldung-${pass.nr}.png`, content: qr, contentType: 'image/png', cid: 'einlass-qr@sygs' },
+      ],
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;" dir="${isAr ? 'rtl' : 'ltr'}">
+          <h2 style="color: #333;">${hello}</h2>
+          <p style="line-height: 1.6;">${text}</p>
+          <div style="border: 1px solid #e5e5e5; border-radius: 16px; padding: 24px; margin: 24px 0; text-align: center;">
+            <p style="margin: 0 0 16px; font-weight: bold; color: #166534;">${title}</p>
+            <img src="cid:einlass-qr@sygs" width="240" height="240" alt="QR" style="display: block; margin: 0 auto;" />
+            <p style="margin: 16px 0 4px; color: #666; font-size: 12px; letter-spacing: 1px;">${refLabel}</p>
+            <p style="margin: 0; font-family: 'Courier New', monospace; font-size: 28px; font-weight: bold; letter-spacing: 2px;" dir="ltr">${nr}</p>
+          </div>
+          <p style="color: #666; font-size: 14px; line-height: 1.6;">${hint}</p>
+          <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;" />
+          <p style="color: #999; font-size: 12px;">Syrische Gemeinschaft im Saarland - sygs.de</p>
+        </div>
+      `,
+    });
+    return;
+  }
+
   const subject = waitlisted
     ? isAr
       ? `قائمة الانتظار: ${formTitle} - SYGS`

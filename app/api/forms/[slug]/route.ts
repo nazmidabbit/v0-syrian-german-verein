@@ -5,6 +5,7 @@ import { getSupabase } from '@/lib/supabase';
 import { rateLimit } from '@/lib/rate-limit';
 import { issueFormToken, verifyFormToken, hashIp, getClientIp } from '@/lib/form-token';
 import { validateSubmission, MAX_PHOTO_DATA_URL_LENGTH, type FormFieldDef } from '@/lib/forms';
+import { SITE_URL } from '@/lib/site';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,11 +17,12 @@ const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 
 const GENERIC_ERROR = { error: 'serverError' } as const;
 
-// Laufende Teilnehmernummer fuer die naechste Anmeldung.
-// Nur fuer Formulare, die bereits nummeriert werden — sonst bekaeme jedes
-// Formular ungefragt Nummern. Ohne Nummer bleibt die QR-Karte am Einlass
-// ohne Kennung, und genau daran haengt die Einlasskontrolle.
-async function naechsteTeilnehmerNummer(formId: string): Promise<string> {
+// Laufende Teilnehmernummer fuer die naechste Anmeldung — zugleich die
+// Referenznummer in der Bestaetigungsmail und am Einlass.
+// Nummeriert wird, wenn das Formular schon Nummern hat oder zu einer
+// Veranstaltung gehoert (startIfNone) — sonst bekaeme jedes Formular
+// ungefragt Nummern.
+async function naechsteTeilnehmerNummer(formId: string, startIfNone: boolean): Promise<string> {
   const { data, error } = await getSupabase()
     .from('form_submissions')
     .select('nr:data->>teilnehmer_nr')
@@ -36,7 +38,39 @@ async function naechsteTeilnehmerNummer(formId: string): Promise<string> {
     const nr = Number(zeile.nr);
     if (Number.isFinite(nr) && nr > hoechste) hoechste = nr;
   }
-  return hoechste ? String(hoechste + 1) : '';
+  return hoechste || startIfNone ? String(hoechste + 1) : '';
+}
+
+// Zwei gleichzeitige Anmeldungen koennen dieselbe Nummer ziehen. Die fruehere
+// behaelt sie, die spaetere bekommt die naechste freie — sonst faende der
+// Einlass unter der Nummer zwei Personen.
+async function nummerEindeutigMachen(
+  formId: string,
+  id: string,
+  nr: string,
+  data: Record<string, string | boolean>,
+): Promise<string> {
+  const supabase = getSupabase();
+  let current = nr;
+  for (let versuch = 0; versuch < 3; versuch++) {
+    const { data: same } = await supabase
+      .from('form_submissions')
+      .select('id')
+      .eq('form_id', formId)
+      .eq('data->>teilnehmer_nr', current)
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true });
+    if (!same || same.length < 2 || same[0].id === id) return current;
+
+    const next = await naechsteTeilnehmerNummer(formId, true);
+    if (!next) return current;
+    current = next;
+    await supabase
+      .from('form_submissions')
+      .update({ data: { ...data, teilnehmer_nr: current } })
+      .eq('id', id);
+  }
+  return current;
 }
 
 const slugSchema = z.string().regex(/^[a-z0-9-]{1,60}$/);
@@ -68,7 +102,7 @@ async function loadActiveForm(slug: string) {
   const { data: form } = await supabase
     .from('forms')
     .select(
-      'id, title, title_ar, description, description_ar, slug, max_participants, closes_at, waitlist_enabled, unique_by_email',
+      'id, title, title_ar, description, description_ar, slug, event_id, max_participants, closes_at, waitlist_enabled, unique_by_email',
     )
     .eq('slug', slug)
     .eq('is_active', true)
@@ -298,22 +332,38 @@ export async function POST(
 
     // Teilnehmernummer vergeben, bevor gespeichert wird — sonst fehlt sie
     // spaeter auf der QR-Karte.
-    const teilnehmerNr = await naechsteTeilnehmerNummer(loaded.form.id);
+    let teilnehmerNr = await naechsteTeilnehmerNummer(loaded.form.id, Boolean(loaded.form.event_id));
     if (teilnehmerNr) result.cleaned['teilnehmer_nr'] = teilnehmerNr;
 
-    const { error: insertError } = await supabase.from('form_submissions').insert({
-      form_id: loaded.form.id,
-      data: result.cleaned,
-      status,
-      email: normalizedEmail,
-      privacy_consent_at: new Date().toISOString(),
-      ip_hash: ip,
-    });
+    const { data: inserted, error: insertError } = await supabase
+      .from('form_submissions')
+      .insert({
+        form_id: loaded.form.id,
+        data: result.cleaned,
+        status,
+        email: normalizedEmail,
+        privacy_consent_at: new Date().toISOString(),
+        ip_hash: ip,
+      })
+      .select('id')
+      .single();
 
-    if (insertError) {
-      console.error('Formular-Einsendung Insert fehlgeschlagen:', insertError.code);
+    if (insertError || !inserted) {
+      console.error('Formular-Einsendung Insert fehlgeschlagen:', insertError?.code);
       return NextResponse.json(GENERIC_ERROR, { status: 500 });
     }
+
+    if (teilnehmerNr) {
+      teilnehmerNr = await nummerEindeutigMachen(loaded.form.id, inserted.id, teilnehmerNr, result.cleaned);
+    }
+
+    // Einlass-Ausweis in der Bestaetigung: nur fuer bestaetigte Anmeldungen
+    // mit Nummer. Wer auf der Warteliste steht, hat noch keinen Platz.
+    const siteBase = (process.env.NEXT_PUBLIC_BASE_URL || SITE_URL).replace(/\/+$/, '');
+    const pass =
+      status === 'confirmed' && teilnehmerNr
+        ? { qrUrl: `${siteBase}/admin/einlass?c=${inserted.id}`, nr: teilnehmerNr }
+        : undefined;
 
     // Eingangsbestaetigung an die ausfuellende Person, wenn das Formular ein
     // E-Mail-Feld hat — Fehler dabei duerfen die Einsendung nicht scheitern lassen
@@ -330,13 +380,14 @@ export async function POST(
           formTitle,
           parsed.data.locale,
           status === 'waitlist',
+          pass,
         );
       } catch (mailError) {
         console.error('Formular-Bestaetigungsmail fehlgeschlagen:', mailError);
       }
     }
 
-    return NextResponse.json({ ok: true, status });
+    return NextResponse.json({ ok: true, status, nr: pass?.nr });
   } catch {
     return NextResponse.json(GENERIC_ERROR, { status: 500 });
   }

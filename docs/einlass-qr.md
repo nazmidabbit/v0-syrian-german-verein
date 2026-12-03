@@ -28,6 +28,24 @@ steht, braucht damit keinen Zugriff auf Formulare oder Mitgliedsanträge.
 
 ---
 
+## Bestätigungsmail mit QR-Code
+
+Wer sich über ein Anmeldeformular anmeldet, bekommt den Einlass-Code sofort
+per Mail: QR-Code als Bild und darunter die **Referenznummer**. Die
+Referenznummer ist die Teilnehmernummer – am Eingang lässt sie sich eintippen,
+wenn der Code nicht gelesen wird.
+
+Das gilt, wenn alle drei Punkte zutreffen:
+
+- Das Formular ist mit einer Veranstaltung verknüpft (oder wird schon
+  nummeriert).
+- Das Formular hat ein E-Mail-Feld und die Person hat es ausgefüllt.
+- Die Anmeldung ist bestätigt. Wer auf der Warteliste steht, bekommt nur den
+  Wartelisten-Hinweis ohne Code.
+
+Formulare ohne Veranstaltung (z. B. eine Umfrage) schicken weiter die einfache
+Eingangsbestätigung.
+
 ## Vor der Veranstaltung
 
 1. **Ausweise drucken.** Admin → Einlass → „Ausweise drucken". Zehn Ausweise
