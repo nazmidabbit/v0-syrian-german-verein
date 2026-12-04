@@ -70,8 +70,27 @@ anmeldende Person wählen, wie viele kommen – sich selbst mitgezählt, höchst
   groß „4 Personen"; eingecheckt wird die Anmeldung als Ganzes. Jede Nummer
   des Blocks findet die Anmeldung.
 
-Ein gewöhnliches Zahlenfeld („Zahl") reserviert nichts – nur der Feldtyp
-„Anzahl Personen".
+Als Personen-Feld gilt der Feldtyp „Anzahl Personen" – und ebenso ein
+Zahlenfeld mit dem Feldschlüssel `anzahl_der_personen`, `anzahl_personen` oder
+`personen` (siehe `personsField` in `lib/forms.ts`). Andere Zahlenfelder
+reservieren nichts. Anmeldungen aus der Zeit davor behalten ihre eine Nummer;
+ihre Personenzahl wird trotzdem überall aus dem Feld angezeigt.
+
+### Selbst stornieren
+
+Auf der Seite „Einlass-Code anzeigen" steht unter dem Code **Anmeldung
+stornieren** (mit Rückfrage). Danach ist die Anmeldung „Abgesagt", der Code
+wird am Eingang abgewiesen, und die Person bekommt eine kurze Bestätigung per
+Mail. Gelöscht wird nichts: In der Teilnehmerliste lässt sich die Absage
+zurücknehmen. Wer schon eingecheckt ist, kann nicht mehr selbst stornieren.
+
+### Teilnehmerliste: Sortierung und Ansichten
+
+Unter `/admin/teilnehmer` lässt sich nach Nummer, Name, Anmeldezeit,
+Personenzahl und Einlass sortieren. Drei Ansichten: **Kacheln** (wie bisher),
+**Kompakt** (eine Zeile je Anmeldung) und **Liste** (Tabelle mit Nummer, Name,
+Personen, Anmeldezeit, Status, Einlass). Kontaktdaten bleiben in der
+Detailansicht. Auswahl und Sortierung merkt sich der Browser.
 
 Dieser Feldtyp und die **Mehrfachauswahl** brauchen einmalig
 `supabase-migrations/form-field-types.sql`.

@@ -202,6 +202,7 @@ export async function sendFormConfirmation(
       ? `<p style="text-align: center; margin: 24px 0;">
             <a href="${pageUrl}" style="background: #166534; color: #fff; text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: bold; display: inline-block;">${isAr ? 'عرض رمز الدخول' : 'Einlass-Code anzeigen'}</a>
           </p>
+          <p style="color: #666; font-size: 13px; line-height: 1.6;">${isAr ? 'لا تستطيع الحضور؟ يمكنك إلغاء تسجيلك عبر الرابط نفسه.' : 'Sie können doch nicht kommen? Über denselben Link können Sie Ihre Anmeldung stornieren.'}</p>
           <p style="color: #666; font-size: 13px; line-height: 1.6;">${isAr ? 'إذا لم تظهر الصورة أعلاه، افتح الرابط التالي:' : 'Wird das Bild oben nicht angezeigt, öffnen Sie diesen Link:'}<br /><a href="${pageUrl}" style="color: #166534; word-break: break-all;" dir="ltr">${pageUrl}</a></p>`
       : '';
     const qr =await QRCode.toBuffer(pass.qrUrl, { width: 480, margin: 2, errorCorrectionLevel: 'M' });
@@ -275,6 +276,33 @@ export async function sendFormConfirmation(
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;" dir="${isAr ? 'rtl' : 'ltr'}">
         <h2 style="color: #333;">${heading}</h2>
         <p style="line-height: 1.6;">${body}</p>
+        <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;" />
+        <p style="color: #999; font-size: 12px;">Syrische Gemeinschaft im Saarland - sygs.de</p>
+      </div>
+    `,
+  });
+}
+
+// Bestaetigung, dass jemand die eigene Anmeldung storniert hat — zweisprachig,
+// weil an dieser Stelle nicht mehr bekannt ist, in welcher Sprache angemeldet wurde
+export async function sendFormCancellation(email: string, firstName: string, title: string, titleAr: string) {
+  const from = process.env.MAIL_FROM || process.env.SMTP_USER;
+  const name = escapeHtml(firstName);
+  const de = escapeHtml(title);
+  const ar = escapeHtml(titleAr || title);
+
+  await getTransporter().sendMail({
+    from: `"${ABSENDER}" <${from}>`,
+    to: email,
+    subject: `Anmeldung storniert: ${title} - SYGS`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+        <h2 style="color: #333;">${name ? `Hallo ${name},` : 'Guten Tag,'}</h2>
+        <p style="line-height: 1.6;">Ihre Anmeldung zu „${de}" wurde storniert. Der Einlass-Code ist damit ungültig. Wenn das ein Versehen war, melden Sie sich bitte erneut an oder antworten Sie auf diese E-Mail.</p>
+        <div dir="rtl">
+          <h2 style="color: #333;">${name ? `مرحباً ${name}،` : 'مرحباً،'}</h2>
+          <p style="line-height: 1.6;">تم إلغاء تسجيلك في «${ar}». رمز الدخول لم يعد صالحاً. إذا حدث ذلك عن طريق الخطأ، يرجى التسجيل من جديد أو الرد على هذه الرسالة.</p>
+        </div>
         <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;" />
         <p style="color: #999; font-size: 12px;">Syrische Gemeinschaft im Saarland - sygs.de</p>
       </div>

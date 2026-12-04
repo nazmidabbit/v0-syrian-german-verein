@@ -42,12 +42,25 @@ export const MULTI_SEPARATOR = '\n';
 // Obergrenze fuer eine Anmeldung mit mehreren Personen
 export const MAX_PERSONS = 20;
 
-// Personenzahl einer Anmeldung: Wert des Feldes vom Typ "persons", sonst 1
+// Das Feld, das die Personenzahl traegt: der Feldtyp "persons" — oder ein
+// Zahlenfeld, das dem Schluessel nach genau das ist (anzahl_der_personen,
+// anzahl_personen, personen …). So zaehlen auch Formulare richtig, die vor
+// dem eigenen Feldtyp angelegt wurden.
+const PERSONS_KEY = /^(anzahl_(der_)?personen|personen(zahl|_anzahl)?)$/;
+
+export function personsField<T extends { field_key: string; field_type: string }>(fields: T[]): T | undefined {
+  return (
+    fields.find((f) => f.field_type === 'persons') ||
+    fields.find((f) => f.field_type === 'number' && PERSONS_KEY.test(f.field_key))
+  );
+}
+
+// Personenzahl einer Anmeldung: Wert des Personen-Feldes, sonst 1
 export function personsOf(
   fields: { field_key: string; field_type: string }[],
   data: Record<string, unknown>,
 ): number {
-  const field = fields.find((f) => f.field_type === 'persons');
+  const field = personsField(fields);
   const n = field ? Number(data[field.field_key]) : 1;
   return Number.isInteger(n) && n >= 1 ? Math.min(n, MAX_PERSONS) : 1;
 }

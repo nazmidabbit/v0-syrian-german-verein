@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { getSupabase } from '@/lib/supabase';
 import { rateLimit } from '@/lib/rate-limit';
 import { issueFormToken, verifyFormToken, hashIp, getClientIp, passKey } from '@/lib/form-token';
-import { validateSubmission, personsOf, MAX_PHOTO_DATA_URL_LENGTH, type FormFieldDef } from '@/lib/forms';
+import { validateSubmission, personsOf, personsField, MAX_PHOTO_DATA_URL_LENGTH, type FormFieldDef } from '@/lib/forms';
 import { SITE_URL } from '@/lib/site';
 
 export const dynamic = 'force-dynamic';
@@ -163,12 +163,12 @@ async function registrationState(form: RegistrationForm, fields: FormFieldDef[])
     return { closed, isFull: false, remaining: null as number | null };
   }
 
-  const personsField = fields.find((f) => f.field_type === 'persons');
+  const countField = personsField(fields);
   let confirmed = 0;
-  if (personsField) {
+  if (countField) {
     const { data } = await getSupabase()
       .from('form_submissions')
-      .select(`p:data->>${personsField.field_key}`)
+      .select(`p:data->>${countField.field_key}`)
       .eq('form_id', form.id)
       .eq('status', 'confirmed')
       .limit(5000);
@@ -362,7 +362,7 @@ export async function POST(
 
     // Ausgebucht: entweder Warteliste oder Absage. Eine Gruppe, die nicht
     // mehr ganz hineinpasst, wird nicht geteilt.
-    const hasPersonsField = loaded.fields.some((f) => f.field_type === 'persons');
+    const hasPersonsField = Boolean(personsField(loaded.fields));
     const persons = personsOf(loaded.fields, result.cleaned);
     let status = 'confirmed';
     if (state.isFull || (state.remaining !== null && persons > state.remaining)) {

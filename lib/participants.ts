@@ -4,7 +4,7 @@
 // Der Formular-Baukasten laesst beliebige Felder zu, deshalb wird hier nach
 // Feldtyp und Schluessel eingeteilt statt fest verdrahtet.
 
-import type { FieldType } from "./forms"
+import { personsOf, type FieldType } from "./forms"
 
 export interface ParticipantField {
   field_key: string
@@ -80,11 +80,51 @@ export function participantNumberTo(p: Participant): string {
   return typeof value === "string" ? value.trim() : ""
 }
 
-// Wie viele Personen mit dieser Anmeldung kommen
-export function participantPersons(p: Participant): number {
+// Wie viele Personen mit dieser Anmeldung kommen: der reservierte
+// Nummernblock, sonst die Angabe im Personen-Feld des Formulars
+export function participantPersons(p: Participant, fields: ParticipantField[] = []): number {
   const von = Number(participantNumber(p))
   const bis = Number(participantNumberTo(p))
-  return von && bis > von ? bis - von + 1 : 1
+  if (von && bis > von) return bis - von + 1
+  return personsOf(fields, p.data)
+}
+
+export type ParticipantSort = "nr" | "nr_desc" | "name" | "newest" | "persons" | "checked_in"
+
+export const PARTICIPANT_SORTS: { value: ParticipantSort; label: string }[] = [
+  { value: "nr", label: "Nummer (1 → n)" },
+  { value: "nr_desc", label: "Nummer (n → 1)" },
+  { value: "name", label: "Name (A → Z)" },
+  { value: "newest", label: "Neueste Anmeldung zuerst" },
+  { value: "persons", label: "Meiste Personen zuerst" },
+  { value: "checked_in", label: "Eingecheckte zuerst" },
+]
+
+// Sortiert eine Kopie. Wer keine Nummer hat, steht bei der Nummern-Sortierung hinten.
+export function sortParticipants(
+  list: Participant[],
+  fields: ParticipantField[],
+  sort: ParticipantSort,
+): Participant[] {
+  const nr = (p: Participant) => Number(participantNumber(p)) || Number.MAX_SAFE_INTEGER
+  const byNr = (a: Participant, b: Participant) => nr(a) - nr(b)
+  const copy = [...list]
+  switch (sort) {
+    case "nr":
+      return copy.sort(byNr)
+    case "nr_desc":
+      return copy.sort((a, b) => (Number(participantNumber(b)) || 0) - (Number(participantNumber(a)) || 0))
+    case "name":
+      return copy.sort((a, b) => participantName(fields, a).localeCompare(participantName(fields, b), "de"))
+    case "newest":
+      return copy.sort((a, b) => b.created_at.localeCompare(a.created_at))
+    case "persons":
+      return copy.sort((a, b) => participantPersons(b, fields) - participantPersons(a, fields) || byNr(a, b))
+    case "checked_in":
+      return copy.sort(
+        (a, b) => (b.checked_in_at || "").localeCompare(a.checked_in_at || "") || byNr(a, b),
+      )
+  }
 }
 
 export function participantNameAr(p: Participant): string {

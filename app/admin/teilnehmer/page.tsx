@@ -36,6 +36,11 @@ import {
   participantName,
   participantNameAr,
   participantNumber,
+  participantNumberTo,
+  participantPersons,
+  sortParticipants,
+  PARTICIPANT_SORTS,
+  type ParticipantSort,
   participantSharedAt,
   participantSharedBy,
   kurzName,
@@ -99,6 +104,29 @@ export default function AdminParticipantsPage() {
   const [accessError, setAccessError] = useState("")
 
   const [search, setSearch] = useState("")
+  const [sort, setSort] = useState<ParticipantSort>("nr")
+  // Kacheln fuers Auge, Liste fuer den Ueberblick ueber viele Anmeldungen
+  const [view, setView] = useState<"cards" | "compact" | "list">("cards")
+
+  // Gewaehlte Ansicht und Sortierung ueberleben das Neuladen
+  useEffect(() => {
+    try {
+      const v = localStorage.getItem("teilnehmer:view")
+      const s = localStorage.getItem("teilnehmer:sort")
+      if (v === "cards" || v === "compact" || v === "list") setView(v)
+      if (s && PARTICIPANT_SORTS.some((o) => o.value === s)) setSort(s as ParticipantSort)
+    } catch {
+      // ohne Speicher gilt die Voreinstellung
+    }
+  }, [])
+  const chooseView = (v: "cards" | "compact" | "list") => {
+    setView(v)
+    try { localStorage.setItem("teilnehmer:view", v) } catch {}
+  }
+  const chooseSort = (s: ParticipantSort) => {
+    setSort(s)
+    try { localStorage.setItem("teilnehmer:sort", s) } catch {}
+  }
   const [statusFilter, setStatusFilter] = useState<"" | SubmissionStatus>("confirmed")
   // Wer ist schon eingeladen, wer noch nicht? Die Frage stellt sich beim
   // Verteilen staendig, deshalb ein eigener Filter statt einer Suche.
@@ -177,16 +205,33 @@ export default function AdminParticipantsPage() {
 
   const visible = useMemo(
     () =>
+      sortParticipants(
+        participants
+          .filter((p) => (statusFilter ? p.status === statusFilter : true))
+          .filter((p) => {
+            if (!inviteFilter) return true
+            const eingeladen = Boolean(participantSharedAt(p))
+            return inviteFilter === "invited" ? eingeladen : !eingeladen
+          })
+          .filter((p) => matchesFilters(p, fieldFilters))
+          .filter((p) => matchesSearch(fields, p, search)),
+        fields,
+        sort,
+      ),
+    [participants, statusFilter, inviteFilter, fieldFilters, search, fields, sort],
+  )
+
+  // Personen statt Anmeldungen — nur aussagekraeftig, wenn Gruppen vorkommen
+  const personsVisible = useMemo(
+    () => visible.reduce((sum, p) => sum + participantPersons(p, fields), 0),
+    [visible, fields],
+  )
+  const personsConfirmed = useMemo(
+    () =>
       participants
-        .filter((p) => (statusFilter ? p.status === statusFilter : true))
-        .filter((p) => {
-          if (!inviteFilter) return true
-          const eingeladen = Boolean(participantSharedAt(p))
-          return inviteFilter === "invited" ? eingeladen : !eingeladen
-        })
-        .filter((p) => matchesFilters(p, fieldFilters))
-        .filter((p) => matchesSearch(fields, p, search)),
-    [participants, statusFilter, inviteFilter, fieldFilters, search, fields],
+        .filter((p) => p.status === "confirmed")
+        .reduce((sum, p) => sum + participantPersons(p, fields), 0),
+    [participants, fields],
   )
 
   const activeFilters = useMemo(
@@ -484,7 +529,11 @@ export default function AdminParticipantsPage() {
             {!loading && (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {[
-                  { label: "Angemeldet", value: stats.confirmed, accent: true },
+                  {
+                    label: personsConfirmed > stats.confirmed ? "Anmeldungen · Personen" : "Angemeldet",
+                    value: personsConfirmed > stats.confirmed ? `${stats.confirmed} · ${personsConfirmed}` : stats.confirmed,
+                    accent: true,
+                  },
                   { label: "Eingeladen", value: `${stats.qrShared}/${stats.total}` },
                   { label: "Eingecheckt", value: stats.checkedIn },
                   { label: stats.cancelled > 0 ? "Abgesagt" : "Warteliste", value: stats.cancelled > 0 ? stats.cancelled : stats.waitlist },
@@ -630,6 +679,7 @@ export default function AdminParticipantsPage() {
                     {visible.length === participants.length
                       ? `${participants.length} Teilnehmer`
                       : `${visible.length} von ${participants.length} Teilnehmern`}
+                    {personsVisible > visible.length ? ` · ${personsVisible} Personen` : ""}
                   </p>
                   {einladerStand.length > 0 && (
                     <p className="mt-1">
@@ -639,11 +689,46 @@ export default function AdminParticipantsPage() {
                   )}
                 </div>
 
-                <ParticipantBulkShare
-                  entries={visible.map((p) => ({ id: p.id, card: cardOf(p) }))}
-                  formId={formId}
-                  onShared={markManyShared}
-                />
+                <div className="flex flex-wrap items-center gap-3">
+                  <select
+                    value={sort}
+                    onChange={(e) => chooseSort(e.target.value as ParticipantSort)}
+                    aria-label="Sortierung"
+                    className="h-9 rounded-lg border border-input bg-background px-2 text-sm"
+                  >
+                    {PARTICIPANT_SORTS.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+
+                  <div className="flex items-center gap-1 bg-muted rounded-lg p-1">
+                    {([
+                      ["cards", "Kacheln"],
+                      ["compact", "Kompakt"],
+                      ["list", "Liste"],
+                    ] as const).map(([value, label]) => (
+                      <button
+                        key={value}
+                        onClick={() => chooseView(value)}
+                        className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
+                          view === value
+                            ? "bg-background text-foreground shadow-sm"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <ParticipantBulkShare
+                    entries={visible.map((p) => ({ id: p.id, card: cardOf(p) }))}
+                    formId={formId}
+                    onShared={markManyShared}
+                  />
+                </div>
               </div>
             )}
 
@@ -657,6 +742,105 @@ export default function AdminParticipantsPage() {
                 <p className="text-muted-foreground">
                   {search ? "Niemand gefunden." : "Noch keine Anmeldungen."}
                 </p>
+              </div>
+            ) : view === "list" ? (
+              <div className="overflow-x-auto rounded-2xl border border-border bg-background">
+                <table className="w-full text-sm">
+                  <thead className="bg-muted text-muted-foreground text-xs uppercase tracking-wide">
+                    <tr>
+                      <th className="text-left font-medium px-4 py-3">Nr.</th>
+                      <th className="text-left font-medium px-4 py-3">Name</th>
+                      <th className="text-right font-medium px-4 py-3">Personen</th>
+                      {highlights.slice(0, 3).map((f) => (
+                        <th key={f.field_key} className="text-left font-medium px-4 py-3">
+                          {f.label}
+                        </th>
+                      ))}
+                      <th className="text-left font-medium px-4 py-3">Angemeldet am</th>
+                      <th className="text-left font-medium px-4 py-3">Status</th>
+                      <th className="text-left font-medium px-4 py-3">Einlass</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visible.map((p) => {
+                      const nr = participantNumber(p)
+                      const nrTo = participantNumberTo(p)
+                      return (
+                        <tr
+                          key={p.id}
+                          onClick={() => setDetailOf(p)}
+                          className="border-t border-border hover:bg-muted/50 cursor-pointer"
+                        >
+                          <td className="px-4 py-2.5 font-bold tabular-nums whitespace-nowrap">
+                            {nr ? (nrTo ? `${nr}–${nrTo}` : nr) : "—"}
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <span className="font-medium text-foreground">{participantName(fields, p)}</span>
+                            {participantNameAr(p) && (
+                              <span className="block text-xs text-muted-foreground" dir="rtl">
+                                {participantNameAr(p)}
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-2.5 text-right tabular-nums">{participantPersons(p, fields)}</td>
+                          {highlights.slice(0, 3).map((f) => (
+                            <td key={f.field_key} className="px-4 py-2.5 text-muted-foreground max-w-[14rem] truncate">
+                              {fieldValue(p, f.field_key) || "—"}
+                            </td>
+                          ))}
+                          <td className="px-4 py-2.5 text-muted-foreground whitespace-nowrap">
+                            {formatDate(p.created_at)}
+                          </td>
+                          <td className="px-4 py-2.5 whitespace-nowrap">
+                            <span className="inline-flex items-center gap-2">
+                              <span className={`h-2 w-2 rounded-full ${STATUS_DOT[p.status]}`} />
+                              {p.status === "confirmed" ? "Angemeldet" : p.status === "waitlist" ? "Warteliste" : "Abgesagt"}
+                            </span>
+                          </td>
+                          <td className="px-4 py-2.5 whitespace-nowrap">
+                            {p.checked_in_at ? (
+                              <span className="inline-flex items-center gap-1.5 text-primary font-medium">
+                                <UserCheck className="h-4 w-4" />
+                                {new Date(p.checked_in_at).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}
+                              </span>
+                            ) : (
+                              <span className="text-muted-foreground">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : view === "compact" ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                {visible.map((p) => {
+                  const nr = participantNumber(p)
+                  const nrTo = participantNumberTo(p)
+                  const count = participantPersons(p, fields)
+                  return (
+                    <button
+                      key={p.id}
+                      onClick={() => setDetailOf(p)}
+                      className="flex items-center gap-2 text-left bg-background border border-border rounded-xl px-3 py-2.5 hover:border-primary/40"
+                    >
+                      <span className={`h-2 w-2 rounded-full flex-shrink-0 ${STATUS_DOT[p.status]}`} />
+                      {nr && (
+                        <span className="text-xs font-bold tabular-nums text-muted-foreground flex-shrink-0">
+                          #{nrTo ? `${nr}–${nrTo}` : nr}
+                        </span>
+                      )}
+                      <span className="font-medium text-foreground truncate flex-1">{participantName(fields, p)}</span>
+                      {count > 1 && (
+                        <span className="text-xs bg-muted text-muted-foreground px-2 py-0.5 rounded-full flex-shrink-0">
+                          {count} P.
+                        </span>
+                      )}
+                      {p.checked_in_at && <UserCheck className="h-4 w-4 text-primary flex-shrink-0" />}
+                    </button>
+                  )
+                })}
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -732,9 +916,15 @@ export default function AdminParticipantsPage() {
                             {nr && (
                               <span className="text-xs font-bold tabular-nums text-muted-foreground flex-shrink-0">
                                 #{nr}
+                                {participantNumberTo(p) && `–${participantNumberTo(p)}`}
                               </span>
                             )}
                             <h2 className="font-bold text-foreground truncate">{name}</h2>
+                            {participantPersons(p, fields) > 1 && (
+                              <span className="text-xs bg-primary/10 text-primary font-medium px-2 py-0.5 rounded-full flex-shrink-0">
+                                {participantPersons(p, fields)} Personen
+                              </span>
+                            )}
                           </div>
                           {nameAr && (
                             <p className="text-sm text-muted-foreground truncate" dir="rtl">

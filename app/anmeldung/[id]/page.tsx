@@ -6,6 +6,8 @@ import { Footer } from "@/components/footer"
 import { getSupabase } from "@/lib/supabase"
 import { verifyPassKey } from "@/lib/form-token"
 import { SITE_URL } from "@/lib/site"
+import { personsField, personsOf } from "@/lib/forms"
+import { RegistrationCancel } from "@/components/registration-cancel"
 
 // Einlass-Code einer Anmeldung im Browser — das Ziel des Links aus der
 // Bestaetigungsmail. Ohne gueltigen Schluessel (?k=) gibt es die Seite nicht.
@@ -32,7 +34,7 @@ export default async function RegistrationPassPage({
   const supabase = getSupabase()
   const { data: submission } = await supabase
     .from("form_submissions")
-    .select("id, form_id, data, status")
+    .select("id, form_id, data, status, checked_in_at")
     .eq("id", id)
     .maybeSingle()
   if (!submission) notFound()
@@ -43,11 +45,20 @@ export default async function RegistrationPassPage({
     .eq("id", submission.form_id)
     .maybeSingle()
 
+  const { data: fieldRows } = await supabase
+    .from("form_fields")
+    .select("field_key, field_type")
+    .eq("form_id", submission.form_id)
+  const fields = (fieldRows || []) as { field_key: string; field_type: string }[]
+
   const data = (submission.data || {}) as Record<string, string | boolean>
   const text = (key: string) => (typeof data[key] === "string" ? (data[key] as string).trim() : "")
   const nr = text("teilnehmer_nr")
   const nrBis = text("teilnehmer_nr_bis")
-  const persons = nrBis ? Number(nrBis) - Number(nr) + 1 : 1
+  // Personenzahl: der reservierte Nummernblock, sonst die Angabe im Formular.
+  // Gezeigt wird sie immer, wenn das Formular danach fragt — auch die "1".
+  const persons = nrBis ? Number(nrBis) - Number(nr) + 1 : personsOf(fields, data)
+  const showPersons = persons > 1 || Boolean(personsField(fields))
   const name = [text("first_name"), text("last_name")].filter(Boolean).join(" ")
   const confirmed = submission.status === "confirmed" && Boolean(nr)
 
@@ -90,7 +101,7 @@ export default async function RegistrationPassPage({
                 {nrBis ? `${nr} – ${nrBis}` : nr}
               </p>
 
-              {persons > 1 && (
+              {showPersons && (
                 <p className="mt-4 text-base text-foreground">
                   Angemeldete Personen: <strong>{persons}</strong>
                   <br />
@@ -106,6 +117,8 @@ export default async function RegistrationPassPage({
               <p className="text-sm text-muted-foreground mt-1 leading-relaxed" dir="rtl">
                 يرجى إبراز هذا الرمز عند الدخول، من الهاتف أو مطبوعاً.
               </p>
+
+              {submission.checked_in_at ? null : <RegistrationCancel id={submission.id} accessKey={k} persons={persons} />}
             </>
           ) : (
             <div className="mt-6 rounded-xl bg-orange-100 text-orange-800 px-4 py-3 text-sm leading-relaxed">

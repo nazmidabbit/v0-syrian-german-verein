@@ -643,10 +643,10 @@ export default function AdminEinlassPage() {
                           )}
                           {participantName(fields, result.participant)}
                         </p>
-                        {participantPersons(result.participant) > 1 && (
+                        {participantPersons(result.participant, fields) > 1 && (
                           <p className="text-2xl font-bold bg-black/20 rounded-xl px-4 py-2 inline-block">
-                            {participantPersons(result.participant)} Personen ·{" "}
-                            <span dir="rtl">{participantPersons(result.participant)} أشخاص</span>
+                            {participantPersons(result.participant, fields)} Personen ·{" "}
+                            <span dir="rtl">{participantPersons(result.participant, fields)} أشخاص</span>
                           </p>
                         )}
                         {participantNameAr(result.participant) && (
