@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getSupabase } from '@/lib/supabase';
 import { getAuthUser, hasPermission } from '@/lib/auth';
+import { MAX_PERSONS } from '@/lib/forms';
+import { getEntryFeeCents, paymentInfo, PAID_AT, PAID_BY, PAID_CENTS, PAID_PERSONS } from '@/lib/entry-fee';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +16,10 @@ const bodySchema = z
     formId: z.string().uuid(),
     // QR-Inhalt, Nummer oder ID — die Aufloesung macht der Server
     code: z.string().min(1).max(300),
-    action: z.enum(['lookup', 'checkin', 'undo']).default('lookup'),
+    // paid: Eintritt bar kassiert — bucht die Zahlung und laesst ein
+    action: z.enum(['lookup', 'checkin', 'undo', 'paid']).default('lookup'),
+    // Nur bei "paid": so viele Personen sind tatsaechlich gekommen
+    persons: z.number().int().min(1).max(MAX_PERSONS).optional(),
   })
   .strict();
 
@@ -59,6 +64,7 @@ export async function POST(request: Request) {
     }
 
     const { formId, code, action } = parsed.data;
+    const kassiert = action === 'paid';
     const target = resolveCode(code);
     if (!target.id && !target.nr) {
       return NextResponse.json({ found: false, reason: 'unreadable' });
@@ -103,16 +109,55 @@ export async function POST(request: Request) {
 
     // Wer abgesagt hat, wird nicht stillschweigend eingelassen. Der Code wird
     // trotzdem erkannt, damit am Eingang Name und Grund zu sehen sind.
-    if (found.status === 'cancelled' && action === 'checkin') {
+    if (found.status === 'cancelled' && (action === 'checkin' || kassiert)) {
       return NextResponse.json({ found: true, cancelled: true, participant: found });
+    }
+
+    // Eintritt: Preis pro Person mal Personenzahl dieser Anmeldung
+    const feeCents = await getEntryFeeCents(formId);
+    const { data: fieldRows } = await supabase
+      .from('form_fields')
+      .select('field_key, field_type')
+      .eq('form_id', formId);
+    const fields = (fieldRows || []) as { field_key: string; field_type: string }[];
+    const foundData = (found.data || {}) as Record<string, unknown>;
+    const due = paymentInfo(feeCents, fields, foundData);
+
+    // Wer noch zahlen muss, kommt mit dem Scan allein nicht hinein — erst
+    // der Knopf "Bezahlt" am Eingang bucht Zahlung und Einlass zusammen.
+    if (action === 'checkin' && !wasCheckedIn && feeCents > 0 && !due.paid) {
+      return NextResponse.json({ found: true, paymentDue: true, participant: found, payment: due });
     }
 
     // Ein zweiter Scan derselben Person darf den ersten Zeitpunkt nicht
     // ueberschreiben — sonst ist nicht mehr zu sehen, wann sie kam.
-    if ((action === 'checkin' && !wasCheckedIn) || action === 'undo') {
+    if (((action === 'checkin' || kassiert) && !wasCheckedIn) || action === 'undo' || (kassiert && !due.paid && feeCents > 0)) {
+      const now = new Date().toISOString();
+      const update: Record<string, unknown> = {};
+      if (action === 'undo') {
+        // Zuruecknehmen heisst: der Scan war ein Irrtum — dann auch die
+        // dabei gebuchte Zahlung, sonst stimmt die Kasse nicht
+        const rest = { ...foundData };
+        for (const key of [PAID_AT, PAID_CENTS, PAID_PERSONS, PAID_BY]) delete rest[key];
+        update.checked_in_at = null;
+        update.data = rest;
+      } else {
+        if (!wasCheckedIn) update.checked_in_at = now;
+        if (kassiert && !due.paid && feeCents > 0) {
+          const persons = parsed.data.persons ?? due.persons;
+          update.data = {
+            ...foundData,
+            [PAID_AT]: now,
+            [PAID_CENTS]: String(feeCents * persons),
+            [PAID_PERSONS]: String(persons),
+            [PAID_BY]: authUser.email || '',
+          };
+        }
+      }
+
       const { data: updated, error: updateError } = await supabase
         .from('form_submissions')
-        .update({ checked_in_at: action === 'undo' ? null : new Date().toISOString() })
+        .update(update)
         .eq('id', found.id)
         .select('id, data, status, checked_in_at')
         .single();
@@ -132,8 +177,10 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       found: true,
-      alreadyCheckedIn: action === 'checkin' && wasCheckedIn,
+      alreadyCheckedIn: (action === 'checkin' || kassiert) && wasCheckedIn,
       participant,
+      payment:
+        feeCents > 0 ? paymentInfo(feeCents, fields, (participant.data || {}) as Record<string, unknown>) : undefined,
       checkedIn: checkedIn || 0,
     });
   } catch {

@@ -48,6 +48,9 @@ export async function GET(
       .limit(1000);
 
     const rows = submissions || [];
+    const { getEntryFeeCents, paymentInfo } = await import('@/lib/entry-fee');
+    const feeCents = await getEntryFeeCents(id);
+    const payments = rows.map((s) => paymentInfo(feeCents, fields || [], (s.data || {}) as Record<string, unknown>));
     const counts = {
       total: rows.length,
       confirmed: rows.filter((s) => s.status === 'confirmed').length,
@@ -73,7 +76,15 @@ export async function GET(
       event = data;
     }
 
-    return NextResponse.json({ form, event, fields: fields || [], participants: rows, counts });
+    // Kasse: was bar kassiert wurde und fuer wie viele Personen
+    const cash = {
+      feeCents,
+      paidCents: payments.reduce((sum, p) => sum + p.paidCents, 0),
+      paidPersons: payments.reduce((sum, p) => sum + p.paidPersons, 0),
+      paidCount: payments.filter((p) => p.paid).length,
+    };
+
+    return NextResponse.json({ form, event, fields: fields || [], participants: rows, counts, cash });
   } catch {
     return NextResponse.json({ error: 'Serverfehler.' }, { status: 500 });
   }

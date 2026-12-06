@@ -8,6 +8,7 @@ import { Footer } from "@/components/footer"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
+  Banknote,
   CalendarX,
   CameraOff,
   Check,
@@ -46,7 +47,21 @@ interface FormOption {
 
 const TICKETS = "tickets:"
 
-type Outcome = "checkedIn" | "already" | "cancelled" | "unknown" | "unreadable" | "undone"
+type Outcome = "checkedIn" | "already" | "cancelled" | "unknown" | "unreadable" | "undone" | "payment"
+
+// Eintritt, wie ihn der Server zur gescannten Anmeldung meldet
+interface PaymentInfo {
+  feeCents: number
+  persons: number
+  totalCents: number
+  paid: boolean
+  paidCents: number
+  paidPersons: number
+  paidAt: string
+}
+
+const euro = (cents: number) =>
+  (cents / 100).toLocaleString("de-DE", { style: "currency", currency: "EUR" })
 
 interface ScanResult {
   outcome: Outcome
@@ -55,6 +70,7 @@ interface ScanResult {
   at: number
   // Zusatz bei unbekanntem Code, etwa: Ticket fuer eine andere Veranstaltung
   note?: string
+  payment?: PaymentInfo
 }
 
 // Derselbe Code darf nicht bei jedem Kamerabild erneut gebucht werden
@@ -73,6 +89,7 @@ const FLASH: Record<Outcome, { color: string; icon: React.ElementType }> = {
   unknown: { color: "bg-red-600/85", icon: X },
   unreadable: { color: "bg-neutral-600/70", icon: QrCode },
   undone: { color: "bg-neutral-600/70", icon: RotateCcw },
+  payment: { color: "bg-blue-600/80", icon: Banknote },
 }
 
 // Kurzer Ton je Ergebnis — zwei helle Toene heisst durch, ein tiefer Brummer
@@ -93,6 +110,12 @@ const TONES: Record<Outcome, { at: number; hz: number; len: number }[]> = {
   ],
   unreadable: [{ at: 0, hz: 440, len: 0.1 }],
   undone: [{ at: 0, hz: 440, len: 0.1 }],
+  // Drei gleiche Toene: halt, erst kassieren
+  payment: [
+    { at: 0, hz: 520, len: 0.1 },
+    { at: 0.15, hz: 520, len: 0.1 },
+    { at: 0.3, hz: 520, len: 0.1 },
+  ],
 }
 
 const OUTCOME_STYLE: Record<Outcome, { box: string; icon: React.ElementType; title: string; title_ar: string }> = {
@@ -132,6 +155,12 @@ const OUTCOME_STYLE: Record<Outcome, { box: string; icon: React.ElementType; tit
     title: "Check-in zurückgenommen",
     title_ar: "تم إلغاء الدخول",
   },
+  payment: {
+    box: "bg-blue-600 text-white border-blue-700",
+    icon: Banknote,
+    title: "Erst kassieren",
+    title_ar: "يجب الدفع أولاً",
+  },
 }
 
 export default function AdminEinlassPage() {
@@ -144,6 +173,10 @@ export default function AdminEinlassPage() {
   const [fields, setFields] = useState<ParticipantField[]>([])
   const [total, setTotal] = useState(0)
   const [checkedIn, setCheckedIn] = useState(0)
+  // Kasse: Eintritt pro Person und was schon bar kassiert wurde
+  const [cash, setCash] = useState({ feeCents: 0, paidCents: 0, paidPersons: 0 })
+  // Wie viele Personen der Anmeldung tatsaechlich gekommen sind
+  const [payPersons, setPayPersons] = useState(1)
 
   const [scanning, setScanning] = useState(false)
   const [cameraError, setCameraError] = useState("")
@@ -161,6 +194,9 @@ export default function AdminEinlassPage() {
   // Zuletzt gebuchte Codes mit Zeitstempel — gegen Doppelbuchungen
   const recentRef = useRef<Map<string, number>>(new Map())
   const busyRef = useRef(false)
+  // Code, zu dem gerade kassiert wird — ein erneuter Scan desselben Codes
+  // soll die angepasste Personenzahl nicht zuruecksetzen
+  const payCodeRef = useRef("")
   const audioRef = useRef<AudioContext | null>(null)
   const mutedRef = useRef(false)
   const flashTimer = useRef(0)
@@ -274,6 +310,11 @@ export default function AdminEinlassPage() {
       setFields(data.fields || [])
       setTotal(data.counts?.total || 0)
       setCheckedIn(data.counts?.checkedIn || 0)
+      setCash({
+        feeCents: data.cash?.feeCents || 0,
+        paidCents: data.cash?.paidCents || 0,
+        paidPersons: data.cash?.paidPersons || 0,
+      })
     } catch {
       // Zahlen sind Beiwerk — der Scan funktioniert auch ohne
     }
@@ -290,7 +331,7 @@ export default function AdminEinlassPage() {
   }, [formId, loadCounts])
 
   const submitCode = useCallback(
-    async (code: string, action: "checkin" | "undo" = "checkin") => {
+    async (code: string, action: "checkin" | "undo" | "paid" = "checkin", persons?: number) => {
       if (!formId || busyRef.current) return
       busyRef.current = true
       setBusy(true)
@@ -304,7 +345,7 @@ export default function AdminEinlassPage() {
           : await fetch("/api/admin/participants/checkin", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ formId, code, action }),
+              body: JSON.stringify({ formId, code, action, ...(action === "paid" && persons ? { persons } : {}) }),
             })
         if (!res.ok) {
           setAccessError("Check-in fehlgeschlagen.")
@@ -320,7 +361,9 @@ export default function AdminEinlassPage() {
             ? "undone"
             : data.cancelled
               ? "cancelled"
-              : data.alreadyCheckedIn
+              : data.paymentDue
+                ? "payment"
+                : data.alreadyCheckedIn
                 ? "already"
                 : "checkedIn"
 
@@ -333,9 +376,17 @@ export default function AdminEinlassPage() {
             data.reason === "otherEvent"
               ? `Gültiges Ticket, aber für eine andere Veranstaltung${data.eventTitle ? `: ${data.eventTitle}` : ""}.`
               : undefined,
+          payment: data.payment,
         }
 
         setResult(entry)
+        if (data.paymentDue && data.payment && payCodeRef.current !== code) {
+          payCodeRef.current = code
+          setPayPersons(data.payment.persons)
+        }
+        if (!data.paymentDue) payCodeRef.current = ""
+        // Nach Kassieren oder Zuruecknehmen stimmt die Kasse nur frisch geladen
+        if (action === "paid" || action === "undo") loadCounts(formId)
         // Zuruecknahmen gehoeren nicht in die Liste der Einlaesse
         if (action !== "undo") setHistory((h) => [entry, ...h].slice(0, 12))
 
@@ -349,7 +400,7 @@ export default function AdminEinlassPage() {
         setBusy(false)
       }
     },
-    [formId, signal],
+    [formId, signal, loadCounts],
   )
 
   // Kamerabilder abtasten. jsQR arbeitet auf Pixeldaten, deshalb der Umweg
@@ -590,11 +641,14 @@ export default function AdminEinlassPage() {
               </select>
             )}
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className={`grid gap-3 ${cash.feeCents > 0 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}>
               {[
                 { label: "Eingecheckt", value: checkedIn, accent: true },
                 { label: "Noch offen", value: open },
                 { label: "Auf der Liste", value: total },
+                ...(cash.feeCents > 0
+                  ? [{ label: `Kasse (${cash.paidPersons} Pers.)`, value: euro(cash.paidCents) }]
+                  : []),
               ].map((stat) => (
                 <div
                   key={stat.label}
@@ -682,6 +736,78 @@ export default function AdminEinlassPage() {
                         {result.note || "Dieser Code gehört zu niemandem auf der Teilnehmerliste."}
                       </p>
                     )}
+
+                    {/* Eintritt: erst kassieren, dann einlassen */}
+                    {result.participant && result.outcome === "payment" && result.payment && (
+                      <div className="mt-5 rounded-2xl bg-white text-neutral-900 p-5">
+                        <p className="text-sm font-medium text-neutral-500">
+                          Eintritt · <span dir="rtl">رسم الدخول</span>
+                        </p>
+                        <p className="text-5xl font-bold tabular-nums mt-1">
+                          {euro(result.payment.feeCents * payPersons)}
+                        </p>
+                        <p className="text-lg mt-1">
+                          {payPersons} {payPersons === 1 ? "Person" : "Personen"} × {euro(result.payment.feeCents)}
+                        </p>
+
+                        <div className="flex items-center gap-3 mt-4">
+                          <span className="text-sm text-neutral-500">Gekommen sind:</span>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-10 w-10 text-xl"
+                            disabled={busy || payPersons <= 1}
+                            onClick={() => setPayPersons((n) => Math.max(1, n - 1))}
+                          >
+                            −
+                          </Button>
+                          <span className="text-2xl font-bold tabular-nums w-8 text-center">{payPersons}</span>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-10 w-10 text-xl"
+                            disabled={busy || payPersons >= 20}
+                            onClick={() => setPayPersons((n) => Math.min(20, n + 1))}
+                          >
+                            +
+                          </Button>
+                          {payPersons !== result.payment.persons && (
+                            <span className="text-sm text-neutral-500">angemeldet: {result.payment.persons}</span>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap gap-3 mt-5">
+                          <Button
+                            size="lg"
+                            className="gap-2 bg-green-600 hover:bg-green-700 text-white text-lg h-14 flex-1"
+                            disabled={busy}
+                            onClick={() => submitCode(result.code, "paid", payPersons)}
+                          >
+                            <Banknote className="h-6 w-6" />
+                            Bezahlt (bar) – einlassen
+                          </Button>
+                          <Button
+                            size="lg"
+                            variant="outline"
+                            className="h-14"
+                            disabled={busy}
+                            onClick={() => setResult(null)}
+                          >
+                            Nicht bezahlt
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+
+                    {result.participant &&
+                      result.payment?.paid &&
+                      (result.outcome === "checkedIn" || result.outcome === "already") && (
+                        <p className="mt-3 text-lg font-bold bg-black/20 rounded-xl px-4 py-2 inline-flex items-center gap-2">
+                          <Banknote className="h-5 w-5" />
+                          Bezahlt: {euro(result.payment.paidCents)} für {result.payment.paidPersons}{" "}
+                          {result.payment.paidPersons === 1 ? "Person" : "Personen"}
+                        </p>
+                      )}
 
                     {result.participant && (result.outcome === "checkedIn" || result.outcome === "already") && (
                       <Button

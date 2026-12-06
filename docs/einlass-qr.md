@@ -84,6 +84,31 @@ wird am Eingang abgewiesen, und die Person bekommt eine kurze Bestätigung per
 Mail. Gelöscht wird nichts: In der Teilnehmerliste lässt sich die Absage
 zurücknehmen. Wer schon eingecheckt ist, kann nicht mehr selbst stornieren.
 
+### Eintritt bar am Eingang
+
+In den Anmelde-Einstellungen des Formulars steht **Eintritt pro Person (€)**.
+Ist dort ein Betrag eingetragen, lässt der Scan allein niemanden mehr ein:
+
+1. Scan → blaue Karte „Erst kassieren" mit dem Betrag, z. B.
+   *5 Personen × 5,00 € = 25,00 €*.
+2. Kommen weniger oder mehr Personen als angemeldet, lässt sich die Zahl mit
+   − / + anpassen; der Betrag rechnet mit.
+3. **Bezahlt (bar) – einlassen** bucht die Zahlung und den Einlass zusammen.
+   „Nicht bezahlt" schließt die Karte, ohne etwas zu buchen.
+
+Wer schon bezahlt hat, wird beim nächsten Scan als „War schon da" mit dem
+bezahlten Betrag angezeigt. „Check-in zurücknehmen" nimmt auch die Zahlung
+zurück. Oben auf der Einlass-Seite steht die **Kasse**: Summe und Personenzahl
+aller Barzahlungen – zum Abgleich mit dem Geld in der Kasse.
+
+Gespeichert wird die Zahlung an der Anmeldung (`bezahlt_am`, `bezahlt_cents`,
+`bezahlt_personen`, `bezahlt_von`), der Preis in `forms.entry_fee_cents`.
+Dafür einmalig `supabase-migrations/entry-fee.sql` ausführen – vorher lässt
+sich kein Eintritt speichern und der Einlass arbeitet wie bisher.
+
+Das gilt für Anmeldungen über Formulare. Online verkaufte Tickets sind schon
+bezahlt und werden wie bisher direkt eingelassen.
+
 ### Teilnehmerliste: Sortierung und Ansichten
 
 Unter `/admin/teilnehmer` lässt sich nach Nummer, Name, Anmeldezeit,

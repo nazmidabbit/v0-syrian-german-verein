@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getSupabase } from '@/lib/supabase';
 import { getAuthUser, hasPermission } from '@/lib/auth';
+import { getEntryFeeCents, isMissingColumn } from '@/lib/entry-fee';
 
 const FORM_COLUMNS =
   'id, title, title_ar, description, description_ar, slug, is_active, created_at, event_id, max_participants, closes_at, waitlist_enabled, unique_by_email';
@@ -22,6 +23,8 @@ const patchSchema = z
     closesAt: z.string().datetime().nullable().optional(),
     waitlistEnabled: z.boolean().optional(),
     uniqueByEmail: z.boolean().optional(),
+    // Eintritt pro Person in Cent, bar am Eingang; 0 = kein Eintritt
+    entryFeeCents: z.number().int().min(0).max(100_000).optional(),
   })
   .strict();
 
@@ -57,7 +60,10 @@ export async function GET(
       .eq('form_id', id)
       .order('sort_order', { ascending: true });
 
-    return NextResponse.json({ form, fields: fields || [] });
+    // Eigene Abfrage: die Spalte gibt es erst nach entry-fee.sql
+    const entryFeeCents = await getEntryFeeCents(id);
+
+    return NextResponse.json({ form: { ...form, entry_fee_cents: entryFeeCents }, fields: fields || [] });
   } catch {
     return NextResponse.json({ error: 'Serverfehler.' }, { status: 500 });
   }
@@ -106,7 +112,28 @@ export async function PATCH(
       return NextResponse.json({ error: 'Formular nicht gefunden.' }, { status: 404 });
     }
 
-    return NextResponse.json({ form: data });
+    if (parsed.data.entryFeeCents !== undefined) {
+      const { error: feeError } = await getSupabase()
+        .from('forms')
+        .update({ entry_fee_cents: parsed.data.entryFeeCents })
+        .eq('id', id);
+      if (feeError) {
+        // Ohne Spalte laesst sich "kein Eintritt" trotzdem speichern
+        if (isMissingColumn(feeError.code) && parsed.data.entryFeeCents === 0) {
+          return NextResponse.json({ form: { ...data, entry_fee_cents: 0 } });
+        }
+        return NextResponse.json(
+          {
+            error: isMissingColumn(feeError.code)
+              ? 'Der Eintritt lässt sich noch nicht speichern. Bitte zuerst supabase-migrations/entry-fee.sql in Supabase ausführen. Die übrigen Einstellungen sind gespeichert.'
+              : 'Eintritt konnte nicht gespeichert werden.',
+          },
+          { status: 500 },
+        );
+      }
+    }
+
+    return NextResponse.json({ form: { ...data, entry_fee_cents: parsed.data.entryFeeCents ?? (await getEntryFeeCents(id)) } });
   } catch {
     return NextResponse.json({ error: 'Serverfehler.' }, { status: 500 });
   }

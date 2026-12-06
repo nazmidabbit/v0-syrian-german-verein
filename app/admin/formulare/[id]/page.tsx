@@ -85,6 +85,8 @@ export default function AdminFormFieldsPage({ params }: { params: Promise<{ id: 
   const [events, setEvents] = useState<EventOption[]>([])
   const [eventId, setEventId] = useState("")
   const [maxParticipants, setMaxParticipants] = useState("")
+  // Eintritt pro Person in Euro, wie getippt ("5" oder "7,50")
+  const [entryFee, setEntryFee] = useState("")
   const [closesAt, setClosesAt] = useState("")
   const [waitlistEnabled, setWaitlistEnabled] = useState(false)
   const [uniqueByEmail, setUniqueByEmail] = useState(false)
@@ -109,6 +111,9 @@ export default function AdminFormFieldsPage({ params }: { params: Promise<{ id: 
         setForm(data.form)
         setEventId(data.form?.event_id || "")
         setMaxParticipants(data.form?.max_participants ? String(data.form.max_participants) : "")
+        setEntryFee(
+          data.form?.entry_fee_cents ? (data.form.entry_fee_cents / 100).toFixed(2).replace(".", ",").replace(",00", "") : "",
+        )
         setClosesAt(data.form?.closes_at ? toLocalInput(data.form.closes_at) : "")
         setWaitlistEnabled(Boolean(data.form?.waitlist_enabled))
         setUniqueByEmail(Boolean(data.form?.unique_by_email))
@@ -163,6 +168,11 @@ export default function AdminFormFieldsPage({ params }: { params: Promise<{ id: 
       setActionError("Teilnehmerzahl muss eine Zahl ab 1 sein.")
       return
     }
+    const fee = entryFee.trim().replace(",", ".")
+    if (fee && (!/^\d{1,3}(\.\d{1,2})?$/.test(fee))) {
+      setActionError("Eintritt bitte als Betrag in Euro angeben, z. B. 5 oder 7,50.")
+      return
+    }
     setSavingSettings(true)
     try {
       const res = await fetch(`/api/admin/forms/${id}`, {
@@ -171,6 +181,7 @@ export default function AdminFormFieldsPage({ params }: { params: Promise<{ id: 
         body: JSON.stringify({
           eventId: eventId || null,
           maxParticipants: max ? Number(max) : null,
+          entryFeeCents: fee ? Math.round(Number(fee) * 100) : 0,
           closesAt: closesAt ? new Date(closesAt).toISOString() : null,
           waitlistEnabled,
           uniqueByEmail,
@@ -423,6 +434,20 @@ export default function AdminFormFieldsPage({ params }: { params: Promise<{ id: 
                         value={maxParticipants}
                         onChange={(e) => setMaxParticipants(e.target.value)}
                       />
+                    </div>
+
+                    <div>
+                      <Label htmlFor="fee">Eintritt pro Person (€, bar am Eingang)</Label>
+                      <Input
+                        id="fee"
+                        inputMode="decimal"
+                        placeholder="leer = kein Eintritt"
+                        value={entryFee}
+                        onChange={(e) => setEntryFee(e.target.value)}
+                      />
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Beim Scannen zeigt der Einlass Personen × Eintritt und lässt erst nach „Bezahlt“ ein.
+                      </p>
                     </div>
 
                     <div>
