@@ -125,13 +125,13 @@ export async function POST(request: Request) {
 
     // Wer noch zahlen muss, kommt mit dem Scan allein nicht hinein — erst
     // der Knopf "Bezahlt" am Eingang bucht Zahlung und Einlass zusammen.
-    if (action === 'checkin' && !wasCheckedIn && feeCents > 0 && !due.paid) {
+    if (action === 'checkin' && !wasCheckedIn && feeCents > 0 && !due.paid && !due.free) {
       return NextResponse.json({ found: true, paymentDue: true, participant: found, payment: due });
     }
 
     // Ein zweiter Scan derselben Person darf den ersten Zeitpunkt nicht
     // ueberschreiben — sonst ist nicht mehr zu sehen, wann sie kam.
-    if (((action === 'checkin' || kassiert) && !wasCheckedIn) || action === 'undo' || (kassiert && !due.paid && feeCents > 0)) {
+    if (((action === 'checkin' || kassiert) && !wasCheckedIn) || action === 'undo' || (kassiert && !due.paid && !due.free && feeCents > 0)) {
       const now = new Date().toISOString();
       const update: Record<string, unknown> = {};
       if (action === 'undo') {
@@ -143,7 +143,7 @@ export async function POST(request: Request) {
         update.data = rest;
       } else {
         if (!wasCheckedIn) update.checked_in_at = now;
-        if (kassiert && !due.paid && feeCents > 0) {
+        if (kassiert && !due.paid && !due.free && feeCents > 0) {
           const persons = parsed.data.persons ?? due.persons;
           update.data = {
             ...foundData,

@@ -53,6 +53,7 @@ type Outcome = "checkedIn" | "already" | "cancelled" | "unknown" | "unreadable" 
 // Eintritt, wie ihn der Server zur gescannten Anmeldung meldet
 interface PaymentInfo {
   feeCents: number
+  free?: boolean
   persons: number
   totalCents: number
   paid: boolean
@@ -797,6 +798,13 @@ export default function AdminEinlassPage() {
                           Nicht bezahlt – nicht einlassen
                         </Button>
                       </div>
+                    )}
+
+                    {result.payment?.free && (result.outcome === "checkedIn" || result.outcome === "already") && (
+                      <p className="text-lg font-bold bg-black/20 rounded-xl px-4 py-3 flex items-center gap-2">
+                        <Banknote className="h-5 w-5 flex-shrink-0" />
+                        Eintritt frei · <span dir="rtl">دخول مجاني</span>
+                      </p>
                     )}
 
                     {result.payment?.paid && (result.outcome === "checkedIn" || result.outcome === "already") && (

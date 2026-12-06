@@ -6,6 +6,7 @@ import { Footer } from "@/components/footer"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
+  UserPlus,
   CalendarDays,
   CalendarX,
   CheckCheck,
@@ -309,6 +310,52 @@ export default function AdminParticipantsPage() {
   // sonst muesste man gedruckte Ausweise nachziehen. Endgueltiges Loeschen
   // gibt es weiterhin nur auf der Ergebnisseite.
   const [statusBusy, setStatusBusy] = useState("")
+
+  // Teilnehmer von Hand anlegen — fuer Gaeste, die sich nicht online anmelden
+  const [adding, setAdding] = useState(false)
+  const [addBusy, setAddBusy] = useState(false)
+  const [addError, setAddError] = useState("")
+  const [addForm, setAddForm] = useState({ firstName: "", lastName: "", persons: "1", email: "", free: true, sendMail: true })
+
+  const submitAdd = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setAddError("")
+    if (!addForm.firstName.trim()) {
+      setAddError("Bitte mindestens den Vornamen eintragen.")
+      return
+    }
+    setAddBusy(true)
+    try {
+      const res = await fetch("/api/admin/participants/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          formId,
+          firstName: addForm.firstName.trim(),
+          lastName: addForm.lastName.trim(),
+          persons: Number(addForm.persons) || 1,
+          email: addForm.email.trim(),
+          free: addForm.free,
+          sendMail: addForm.sendMail && Boolean(addForm.email.trim()),
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data.participant) {
+        setAddError(data.error || "Anlegen fehlgeschlagen.")
+        return
+      }
+      setParticipants((list) => [...list, data.participant])
+      setAdding(false)
+      setAddForm({ firstName: "", lastName: "", persons: "1", email: "", free: true, sendMail: true })
+      // Gleich oeffnen: dort stehen Nummer und QR-Code zum Zeigen oder Teilen
+      setDetailOf(data.participant)
+      if (data.mailError) alert("Der Teilnehmer ist angelegt, aber die E-Mail konnte nicht gesendet werden.")
+    } catch {
+      setAddError("Verbindungsfehler — bitte erneut versuchen.")
+    } finally {
+      setAddBusy(false)
+    }
+  }
   const setParticipantStatus = useCallback(
     async (p: Participant, status: SubmissionStatus) => {
       setStatusBusy(p.id)
@@ -520,6 +567,10 @@ export default function AdminParticipantsPage() {
                 )}
               </div>
 
+              <Button size="lg" variant="outline" onClick={() => setAdding(true)} disabled={!formId} className="gap-2">
+                <UserPlus className="h-5 w-5" />
+                Teilnehmer anlegen
+              </Button>
               <Button size="lg" onClick={startShow} disabled={total === 0} className="gap-2">
                 <Presentation className="h-5 w-5" />
                 Vollbild-Anzeige
@@ -967,6 +1018,108 @@ export default function AdminParticipantsPage() {
           </div>
         </section>
       </main>
+
+      {/* Teilnehmer von Hand anlegen */}
+      {adding && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          onClick={() => !addBusy && setAdding(false)}
+        >
+          <form
+            onSubmit={submitAdd}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-background rounded-2xl w-full max-w-md p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+          >
+            <div>
+              <h2 className="text-xl font-bold text-foreground">Teilnehmer anlegen</h2>
+              <p className="text-sm text-muted-foreground mt-1">
+                Für Gäste ohne Online-Anmeldung. Sie bekommen eine Nummer und einen QR-Code wie alle anderen.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-sm font-medium" htmlFor="add-first">Vorname *</label>
+                <Input
+                  id="add-first"
+                  autoFocus
+                  value={addForm.firstName}
+                  onChange={(e) => setAddForm((f) => ({ ...f, firstName: e.target.value }))}
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium" htmlFor="add-last">Nachname</label>
+                <Input
+                  id="add-last"
+                  value={addForm.lastName}
+                  onChange={(e) => setAddForm((f) => ({ ...f, lastName: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-sm font-medium" htmlFor="add-persons">Anzahl Personen</label>
+              <select
+                id="add-persons"
+                value={addForm.persons}
+                onChange={(e) => setAddForm((f) => ({ ...f, persons: e.target.value }))}
+                className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
+              >
+                {Array.from({ length: 20 }, (_, i) => String(i + 1)).map((n) => (
+                  <option key={n} value={n}>{n}</option>
+                ))}
+              </select>
+            </div>
+
+            <label className="flex items-start gap-3 cursor-pointer rounded-xl border border-border p-3">
+              <input
+                type="checkbox"
+                className="mt-1 h-4 w-4 accent-primary"
+                checked={addForm.free}
+                onChange={(e) => setAddForm((f) => ({ ...f, free: e.target.checked }))}
+              />
+              <span className="text-sm">
+                <span className="font-medium text-foreground">Eintritt frei</span>
+                <span className="block text-muted-foreground">
+                  Am Eingang wird nichts kassiert. Ohne Haken gilt der normale Eintritt.
+                </span>
+              </span>
+            </label>
+
+            <div>
+              <label className="text-sm font-medium" htmlFor="add-email">E-Mail (freiwillig)</label>
+              <Input
+                id="add-email"
+                type="email"
+                value={addForm.email}
+                onChange={(e) => setAddForm((f) => ({ ...f, email: e.target.value }))}
+              />
+              <label className="flex items-center gap-2 text-sm mt-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-primary"
+                  checked={addForm.sendMail}
+                  disabled={!addForm.email.trim()}
+                  onChange={(e) => setAddForm((f) => ({ ...f, sendMail: e.target.checked }))}
+                />
+                Bestätigung mit QR-Code an diese Adresse senden
+              </label>
+            </div>
+
+            {addError && <p className="text-sm text-destructive">{addError}</p>}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setAdding(false)} disabled={addBusy}>
+                Abbrechen
+              </Button>
+              <Button type="submit" disabled={addBusy} className="gap-2">
+                {addBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
+                Anlegen
+              </Button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Detailansicht — hier stehen auch Kontaktdaten */}
       {detailOf && (
