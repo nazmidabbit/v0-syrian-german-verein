@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
   Banknote,
+  Users,
   CalendarX,
   CameraOff,
   Check,
@@ -197,6 +198,8 @@ export default function AdminEinlassPage() {
   // Code, zu dem gerade kassiert wird — ein erneuter Scan desselben Codes
   // soll die angepasste Personenzahl nicht zuruecksetzen
   const payCodeRef = useRef("")
+  // Nach jedem Scan rueckt das Ergebnis nach oben — die Kamera steht darunter
+  const resultRef = useRef<HTMLDivElement>(null)
   const audioRef = useRef<AudioContext | null>(null)
   const mutedRef = useRef(false)
   const flashTimer = useRef(0)
@@ -380,6 +383,7 @@ export default function AdminEinlassPage() {
         }
 
         setResult(entry)
+        requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }))
         if (data.paymentDue && data.payment && payCodeRef.current !== code) {
           payCodeRef.current = code
           setPayPersons(data.payment.persons)
@@ -592,228 +596,219 @@ export default function AdminEinlassPage() {
         )}
       </div>
 
-      <main id="main" className="flex-1 pt-20">
-        <section className="px-6 pt-10 pb-6 bg-gradient-to-b from-secondary to-background">
-          <div className="max-w-3xl mx-auto">
-            <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
-              <div>
-                <p className="text-sm font-medium tracking-wide uppercase text-primary mb-2">
-                  Einlass · الدخول
-                </p>
-                <h1 className="text-3xl md:text-4xl font-bold text-foreground">Einlasskontrolle</h1>
-                <p className="text-muted-foreground mt-1">
-                  QR-Code scannen oder Teilnehmernummer eingeben.
-                </p>
-              </div>
-
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={() => setMuted((m) => !m)}
-                  title={muted ? "Ton einschalten" : "Ton ausschalten"}
-                  aria-label={muted ? "Ton einschalten" : "Ton ausschalten"}
-                >
-                  {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-                </Button>
-                {!formId.startsWith(TICKETS) && (
-                  <Button asChild variant="outline" className="gap-2">
-                    <Link href={`/admin/einlass/ausweise${formId ? `?form=${formId}` : ""}`}>
-                      <IdCard className="h-4 w-4" />
-                      Ausweise drucken
-                    </Link>
-                  </Button>
-                )}
-              </div>
+      <main id="main" className="flex-1 pt-20 bg-secondary/40">
+        <div className="max-w-xl mx-auto px-4 py-5 space-y-4">
+          {/* Kopf: Titel, Ton, Ausweise — schmal, damit Scan und Ergebnis oben bleiben */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="text-xl font-bold text-foreground leading-tight">Einlasskontrolle</h1>
+              <p className="text-xs font-medium tracking-wide uppercase text-primary">Einlass · الدخول</p>
             </div>
-
-            {forms.length > 1 && (
-              <select
-                value={formId}
-                onChange={(e) => setFormId(e.target.value)}
-                className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm mb-4"
+            <div className="flex gap-2 flex-shrink-0">
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={() => setMuted((m) => !m)}
+                title={muted ? "Ton einschalten" : "Ton ausschalten"}
+                aria-label={muted ? "Ton einschalten" : "Ton ausschalten"}
               >
-                {forms.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.title} ({f.submission_count})
-                  </option>
-                ))}
-              </select>
-            )}
-
-            <div className={`grid gap-3 ${cash.feeCents > 0 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}>
-              {[
-                { label: "Eingecheckt", value: checkedIn, accent: true },
-                { label: "Noch offen", value: open },
-                { label: "Auf der Liste", value: total },
-                ...(cash.feeCents > 0
-                  ? [{ label: `Kasse (${cash.paidPersons} Pers.)`, value: euro(cash.paidCents) }]
-                  : []),
-              ].map((stat) => (
-                <div
-                  key={stat.label}
-                  className={`rounded-xl border p-4 ${
-                    stat.accent ? "bg-primary/5 border-primary/20" : "bg-background border-border"
-                  }`}
-                >
-                  <p
-                    className={`text-3xl font-bold tabular-nums ${
-                      stat.accent ? "text-primary" : "text-foreground"
-                    }`}
-                  >
-                    {stat.value}
-                  </p>
-                  <p className="text-xs uppercase tracking-wide text-muted-foreground mt-1">
-                    {stat.label}
-                  </p>
-                </div>
-              ))}
+                {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+              </Button>
+              {!formId.startsWith(TICKETS) && (
+                <Button asChild variant="outline" size="icon" title="Ausweise drucken" aria-label="Ausweise drucken">
+                  <Link href={`/admin/einlass/ausweise${formId ? `?form=${formId}` : ""}`}>
+                    <IdCard className="h-4 w-4" />
+                  </Link>
+                </Button>
+              )}
             </div>
           </div>
-        </section>
 
-        <section className="px-6 pb-16">
-          <div className="max-w-3xl mx-auto space-y-6">
-            {/* Ergebnis des letzten Scans — gross genug fuer einen Blick im Gedraenge */}
-            {result && style && (
-              <div className={`rounded-2xl border-2 p-6 ${style.box}`}>
-                <div className="flex items-start gap-4">
-                  <ResultIcon className="h-16 w-16 flex-shrink-0 stroke-[2.25]" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-2xl font-bold leading-tight">{style.title}</p>
-                    <p className="text-lg opacity-90" dir="rtl">
-                      {style.title_ar}
-                    </p>
+          {forms.length > 1 && (
+            <select
+              value={formId}
+              onChange={(e) => setFormId(e.target.value)}
+              aria-label="Veranstaltung"
+              className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm font-medium"
+            >
+              {forms.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.title} ({f.submission_count})
+                </option>
+              ))}
+            </select>
+          )}
 
-                    {result.participant ? (
-                      <div className="mt-4 space-y-1">
-                        <p className="text-3xl font-bold leading-tight">
-                          {participantNumber(result.participant) && (
-                            <span className="opacity-80 tabular-nums">
-                              #{participantNumber(result.participant)}
-                              {participantNumberTo(result.participant) &&
-                                `–${participantNumberTo(result.participant)}`}{" "}
-                            </span>
-                          )}
-                          {participantName(fields, result.participant)}
-                        </p>
+          {/* Zahlen in einer Zeile */}
+          <div
+            className={`grid rounded-xl border border-border bg-background divide-x divide-border overflow-hidden ${
+              cash.feeCents > 0 ? "grid-cols-4" : "grid-cols-3"
+            }`}
+          >
+            {[
+              { label: "Drin", value: String(checkedIn), accent: true },
+              { label: "Offen", value: String(open) },
+              { label: "Liste", value: String(total) },
+              ...(cash.feeCents > 0 ? [{ label: `Kasse · ${cash.paidPersons} P.`, value: euro(cash.paidCents) }] : []),
+            ].map((stat) => (
+              <div key={stat.label} className={`px-2 py-2.5 text-center ${stat.accent ? "bg-primary/5" : ""}`}>
+                <p
+                  className={`font-bold tabular-nums leading-tight whitespace-nowrap ${
+                    stat.value.length > 6 ? "text-base" : "text-xl"
+                  } ${stat.accent ? "text-primary" : "text-foreground"}`}
+                >
+                  {stat.value}
+                </p>
+                <p className="text-[11px] uppercase tracking-wide text-muted-foreground mt-0.5 truncate">
+                  {stat.label}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          {/* Ergebnis des letzten Scans — gross genug fuer einen Blick im Gedraenge */}
+          {result && style && (
+            <div ref={resultRef} className={`scroll-mt-24 rounded-2xl border-2 overflow-hidden shadow-lg ${style.box}`}>
+              {/* Urteil */}
+              <div className="flex items-center gap-3 px-5 py-4 bg-black/10">
+                <ResultIcon className="h-10 w-10 flex-shrink-0 stroke-[2.25]" />
+                <p className="text-2xl font-bold leading-tight flex-1">{style.title}</p>
+                <p className="text-xl font-bold leading-tight" dir="rtl">
+                  {style.title_ar}
+                </p>
+              </div>
+
+              <div className="px-5 py-5 space-y-4">
+                {result.participant ? (
+                  <>
+                    {/* Wer */}
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                        {participantNumber(result.participant) && (
+                          <span className="text-base font-bold tabular-nums bg-black/20 rounded-lg px-2.5 py-1">
+                            Nr. {participantNumber(result.participant)}
+                            {participantNumberTo(result.participant) && `–${participantNumberTo(result.participant)}`}
+                          </span>
+                        )}
                         {participantPersons(result.participant, fields) > 1 && (
-                          <p className="text-2xl font-bold bg-black/20 rounded-xl px-4 py-2 inline-block">
+                          <span className="text-base font-bold bg-black/20 rounded-lg px-2.5 py-1 inline-flex items-center gap-1.5">
+                            <Users className="h-4 w-4" />
                             {participantPersons(result.participant, fields)} Personen ·{" "}
                             <span dir="rtl">{participantPersons(result.participant, fields)} أشخاص</span>
-                          </p>
+                          </span>
                         )}
-                        {participantNameAr(result.participant) && (
-                          <p className="text-2xl font-bold" dir="rtl">
-                            {participantNameAr(result.participant)}
-                          </p>
-                        )}
-                        <div className="flex flex-wrap gap-2 pt-2">
+                      </div>
+                      <p className="text-3xl font-bold leading-tight break-words">
+                        {participantName(fields, result.participant)}
+                      </p>
+                      {participantNameAr(result.participant) && (
+                        <p className="text-2xl font-bold leading-tight mt-1" dir="rtl">
+                          {participantNameAr(result.participant)}
+                        </p>
+                      )}
+                      {listValues(result.participant).length > 0 && (
+                        <div className="flex flex-wrap gap-2 mt-3">
                           {listValues(result.participant)
                             .slice(0, 3)
                             .map((f) => (
-                              <span
-                                key={f.key}
-                                className="text-sm bg-black/15 rounded-full px-3 py-1"
-                                dir="rtl"
-                              >
+                              <span key={f.key} className="text-sm bg-black/15 rounded-full px-3 py-1" dir="rtl">
                                 {f.value}
                               </span>
                             ))}
                         </div>
-                        {result.outcome === "already" && result.participant.checked_in_at && (
-                          <p className="text-sm opacity-90 pt-2">
-                            Eingecheckt um{" "}
-                            {new Date(result.participant.checked_in_at).toLocaleTimeString("de-DE", {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}
-                          </p>
-                        )}
-                      </div>
-                    ) : (
-                      <p className="mt-3 text-base opacity-90">
-                        {result.note || "Dieser Code gehört zu niemandem auf der Teilnehmerliste."}
-                      </p>
-                    )}
+                      )}
+                      {result.outcome === "already" && result.participant.checked_in_at && (
+                        <p className="text-base font-medium opacity-95 mt-3">
+                          Eingecheckt um{" "}
+                          {new Date(result.participant.checked_in_at).toLocaleTimeString("de-DE", {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}{" "}
+                          Uhr
+                        </p>
+                      )}
+                    </div>
 
                     {/* Eintritt: erst kassieren, dann einlassen */}
-                    {result.participant && result.outcome === "payment" && result.payment && (
-                      <div className="mt-5 rounded-2xl bg-white text-neutral-900 p-5">
-                        <p className="text-sm font-medium text-neutral-500">
-                          Eintritt · <span dir="rtl">رسم الدخول</span>
+                    {result.outcome === "payment" && result.payment && (
+                      <div className="rounded-2xl bg-white text-neutral-900 p-5 text-center shadow">
+                        <p className="text-sm font-semibold uppercase tracking-wide text-neutral-500">
+                          Zu zahlen · <span dir="rtl">المبلغ المطلوب</span>
                         </p>
-                        <p className="text-5xl font-bold tabular-nums mt-1">
+                        <p className="text-6xl font-bold tabular-nums leading-none mt-2">
                           {euro(result.payment.feeCents * payPersons)}
                         </p>
-                        <p className="text-lg mt-1">
+                        <p className="text-lg text-neutral-600 mt-2">
                           {payPersons} {payPersons === 1 ? "Person" : "Personen"} × {euro(result.payment.feeCents)}
                         </p>
 
-                        <div className="flex items-center gap-3 mt-4">
-                          <span className="text-sm text-neutral-500">Gekommen sind:</span>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-10 w-10 text-xl"
-                            disabled={busy || payPersons <= 1}
-                            onClick={() => setPayPersons((n) => Math.max(1, n - 1))}
-                          >
-                            −
-                          </Button>
-                          <span className="text-2xl font-bold tabular-nums w-8 text-center">{payPersons}</span>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-10 w-10 text-xl"
-                            disabled={busy || payPersons >= 20}
-                            onClick={() => setPayPersons((n) => Math.min(20, n + 1))}
-                          >
-                            +
-                          </Button>
-                          {payPersons !== result.payment.persons && (
-                            <span className="text-sm text-neutral-500">angemeldet: {result.payment.persons}</span>
-                          )}
+                        <div className="mt-4 pt-4 border-t border-neutral-200">
+                          <p className="text-sm text-neutral-500 mb-2">
+                            Wie viele sind gekommen? · <span dir="rtl">كم شخصاً حضر؟</span>
+                          </p>
+                          <div className="flex items-center justify-center gap-4">
+                            <Button
+                              variant="outline"
+                              className="h-12 w-12 text-2xl rounded-full"
+                              aria-label="Eine Person weniger"
+                              disabled={busy || payPersons <= 1}
+                              onClick={() => setPayPersons((n) => Math.max(1, n - 1))}
+                            >
+                              −
+                            </Button>
+                            <span className="text-4xl font-bold tabular-nums w-14">{payPersons}</span>
+                            <Button
+                              variant="outline"
+                              className="h-12 w-12 text-2xl rounded-full"
+                              aria-label="Eine Person mehr"
+                              disabled={busy || payPersons >= 20}
+                              onClick={() => setPayPersons((n) => Math.min(20, n + 1))}
+                            >
+                              +
+                            </Button>
+                          </div>
+                          <p className="text-sm text-neutral-500 mt-2 h-5">
+                            {payPersons !== result.payment.persons ? `angemeldet: ${result.payment.persons}` : ""}
+                          </p>
                         </div>
 
-                        <div className="flex flex-wrap gap-3 mt-5">
-                          <Button
-                            size="lg"
-                            className="gap-2 bg-green-600 hover:bg-green-700 text-white text-lg h-14 flex-1"
-                            disabled={busy}
-                            onClick={() => submitCode(result.code, "paid", payPersons)}
-                          >
-                            <Banknote className="h-6 w-6" />
-                            Bezahlt (bar) – einlassen
-                          </Button>
-                          <Button
-                            size="lg"
-                            variant="outline"
-                            className="h-14"
-                            disabled={busy}
-                            onClick={() => setResult(null)}
-                          >
-                            Nicht bezahlt
-                          </Button>
-                        </div>
+                        <Button
+                          className="w-full h-16 mt-2 gap-3 bg-green-600 hover:bg-green-700 text-white text-xl font-bold rounded-xl"
+                          disabled={busy}
+                          onClick={() => submitCode(result.code, "paid", payPersons)}
+                        >
+                          {busy ? <Loader2 className="h-6 w-6 animate-spin" /> : <Banknote className="h-7 w-7" />}
+                          <span className="flex flex-col items-start leading-tight">
+                            <span>Bezahlt – einlassen</span>
+                            <span className="text-sm font-medium opacity-90" dir="rtl">
+                              تم الدفع نقداً – السماح بالدخول
+                            </span>
+                          </span>
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          className="w-full h-11 mt-2 text-neutral-600"
+                          disabled={busy}
+                          onClick={() => setResult(null)}
+                        >
+                          Nicht bezahlt – nicht einlassen
+                        </Button>
                       </div>
                     )}
 
-                    {result.participant &&
-                      result.payment?.paid &&
-                      (result.outcome === "checkedIn" || result.outcome === "already") && (
-                        <p className="mt-3 text-lg font-bold bg-black/20 rounded-xl px-4 py-2 inline-flex items-center gap-2">
-                          <Banknote className="h-5 w-5" />
-                          Bezahlt: {euro(result.payment.paidCents)} für {result.payment.paidPersons}{" "}
-                          {result.payment.paidPersons === 1 ? "Person" : "Personen"}
-                        </p>
-                      )}
+                    {result.payment?.paid && (result.outcome === "checkedIn" || result.outcome === "already") && (
+                      <p className="text-lg font-bold bg-black/20 rounded-xl px-4 py-3 flex items-center gap-2">
+                        <Banknote className="h-5 w-5 flex-shrink-0" />
+                        Bezahlt: {euro(result.payment.paidCents)} · {result.payment.paidPersons}{" "}
+                        {result.payment.paidPersons === 1 ? "Person" : "Personen"}
+                      </p>
+                    )}
 
-                    {result.participant && (result.outcome === "checkedIn" || result.outcome === "already") && (
+                    {(result.outcome === "checkedIn" || result.outcome === "already") && (
                       <Button
                         variant="secondary"
                         size="sm"
-                        className="mt-4 gap-2"
+                        className="gap-2"
                         disabled={busy}
                         onClick={() => submitCode(result.code, "undo")}
                       >
@@ -821,108 +816,116 @@ export default function AdminEinlassPage() {
                         Check-in zurücknehmen
                       </Button>
                     )}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Kamera */}
-            <div className="rounded-2xl border border-border overflow-hidden bg-background">
-              <div className="relative aspect-[4/3] bg-black">
-                <video
-                  ref={videoRef}
-                  className="w-full h-full object-cover"
-                  playsInline
-                  muted
-                  aria-label="Kamerabild der Einlasskontrolle"
-                />
-                <canvas ref={canvasRef} className="hidden" />
-
-                {!scanning && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 text-white/80">
-                    <QrCode className="h-16 w-16" />
-                    <p className="text-sm px-6 text-center">
-                      {cameraError || "Kamera ist aus."}
-                    </p>
-                  </div>
-                )}
-
-                {scanning && (
-                  <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-                    <div className="w-2/3 aspect-square border-4 border-white/70 rounded-2xl" />
-                  </div>
-                )}
-
-                {busy && (
-                  <div className="absolute top-3 right-3 bg-black/60 text-white rounded-full p-2">
-                    <Loader2 className="h-5 w-5 animate-spin" />
-                  </div>
-                )}
-              </div>
-
-              <div className="p-4">
-                {scanning ? (
-                  <Button variant="outline" className="w-full gap-2" onClick={stopCamera}>
-                    <CameraOff className="h-4 w-4" />
-                    Kamera aus
-                  </Button>
+                  </>
                 ) : (
-                  <Button className="w-full gap-2" onClick={startCamera} disabled={!formId}>
-                    <ScanLine className="h-4 w-4" />
-                    Scannen starten
-                  </Button>
+                  <p className="text-lg opacity-95">
+                    {result.note || "Dieser Code gehört zu niemandem auf der Teilnehmerliste."}
+                  </p>
                 )}
               </div>
             </div>
+          )}
 
-            {/* Nummer eintippen, wenn der Code fehlt oder zerknittert ist */}
-            <form onSubmit={onManualSubmit} className="flex gap-2">
-              <Input
-                value={manual}
-                onChange={(e) => setManual(e.target.value)}
-                placeholder="Teilnehmernummer, z. B. 42"
-                inputMode="numeric"
-                className="h-11"
+          {/* Kamera und Nummerneingabe in einem Block */}
+          <div className="rounded-2xl border border-border overflow-hidden bg-background">
+            <div className="relative aspect-[4/3] bg-black">
+              <video
+                ref={videoRef}
+                className="w-full h-full object-cover"
+                playsInline
+                muted
+                aria-label="Kamerabild der Einlasskontrolle"
               />
-              <Button type="submit" variant="secondary" className="h-11" disabled={busy || !formId}>
-                Prüfen
-              </Button>
-            </form>
+              <canvas ref={canvasRef} className="hidden" />
 
-            {/* Letzte Scans */}
-            {history.length > 0 && (
-              <div className="rounded-2xl border border-border overflow-hidden">
-                <p className="px-4 py-3 text-sm font-medium bg-muted">Zuletzt gescannt</p>
-                <ul className="divide-y divide-border">
-                  {history.map((entry) => (
-                    <li key={entry.at} className="flex items-center gap-3 px-4 py-3">
-                      <span
-                        className={`h-2.5 w-2.5 rounded-full flex-shrink-0 ${
-                          entry.outcome === "checkedIn"
-                            ? "bg-green-600"
-                            : entry.outcome === "already"
-                              ? "bg-amber-500"
-                              : "bg-red-600"
-                        }`}
-                      />
-                      <span className="flex-1 truncate text-sm">
-                        {entry.participant
-                          ? `#${participantNumber(entry.participant)} ${participantName(fields, entry.participant)}`
-                          : "Unbekannter Code"}
-                      </span>
-                      <span className="text-xs text-muted-foreground tabular-nums">
-                        {new Date(entry.at).toLocaleTimeString("de-DE", {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+              {!scanning && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 text-white/80">
+                  <QrCode className="h-16 w-16" />
+                  <p className="text-sm px-6 text-center">{cameraError || "Kamera ist aus."}</p>
+                </div>
+              )}
+
+              {scanning && (
+                <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
+                  <div className="w-2/3 aspect-square border-4 border-white/70 rounded-2xl" />
+                </div>
+              )}
+
+              {busy && (
+                <div className="absolute top-3 right-3 bg-black/60 text-white rounded-full p-2">
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                </div>
+              )}
+            </div>
+
+            <div className="p-4 space-y-3">
+              {scanning ? (
+                <Button variant="outline" className="w-full h-12 gap-2" onClick={stopCamera}>
+                  <CameraOff className="h-4 w-4" />
+                  Kamera aus
+                </Button>
+              ) : (
+                <Button className="w-full h-12 gap-2 text-base" onClick={startCamera} disabled={!formId}>
+                  <ScanLine className="h-5 w-5" />
+                  Scannen starten
+                </Button>
+              )}
+
+              {/* Nummer eintippen, wenn der Code fehlt oder zerknittert ist */}
+              <form onSubmit={onManualSubmit} className="flex gap-2">
+                <Input
+                  value={manual}
+                  onChange={(e) => setManual(e.target.value)}
+                  placeholder="Teilnehmernummer, z. B. 42"
+                  inputMode="numeric"
+                  className="h-12"
+                />
+                <Button type="submit" variant="secondary" className="h-12 px-5" disabled={busy || !formId}>
+                  Prüfen
+                </Button>
+              </form>
+            </div>
           </div>
-        </section>
+
+          {/* Letzte Scans */}
+          {history.length > 0 && (
+            <div className="rounded-2xl border border-border overflow-hidden bg-background">
+              <p className="px-4 py-3 text-sm font-medium bg-muted">Zuletzt gescannt</p>
+              <ul className="divide-y divide-border">
+                {history.map((entry) => (
+                  <li key={entry.at} className="flex items-center gap-3 px-4 py-3">
+                    <span
+                      className={`h-2.5 w-2.5 rounded-full flex-shrink-0 ${
+                        entry.outcome === "checkedIn"
+                          ? "bg-green-600"
+                          : entry.outcome === "already"
+                            ? "bg-amber-500"
+                            : entry.outcome === "payment"
+                              ? "bg-blue-600"
+                              : "bg-red-600"
+                      }`}
+                    />
+                    <span className="flex-1 truncate text-sm">
+                      {entry.participant
+                        ? `#${participantNumber(entry.participant)} ${participantName(fields, entry.participant)}`
+                        : "Unbekannter Code"}
+                    </span>
+                    <span className="text-xs text-muted-foreground whitespace-nowrap">
+                      {entry.outcome === "payment"
+                        ? "Zahlung offen"
+                        : entry.outcome === "checkedIn" && entry.payment?.paid
+                          ? euro(entry.payment.paidCents)
+                          : ""}
+                    </span>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {new Date(entry.at).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
       </main>
 
       <Footer />
