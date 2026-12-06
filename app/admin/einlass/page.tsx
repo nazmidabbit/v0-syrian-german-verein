@@ -744,7 +744,10 @@ export default function AdminEinlassPage() {
 
                         <div className="mt-4 pt-4 border-t border-neutral-200">
                           <p className="text-sm text-neutral-500 mb-2">
-                            Wie viele sind gekommen? · <span dir="rtl">كم شخصاً حضر؟</span>
+                            Wie viele sind gekommen?
+                            <span className="block" dir="rtl">
+                              كم شخصاً حضر؟
+                            </span>
                           </p>
                           <div className="flex items-center justify-center gap-4">
                             <Button
