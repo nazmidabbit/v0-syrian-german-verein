@@ -109,6 +109,17 @@ sich kein Eintritt speichern und der Einlass arbeitet wie bisher.
 Das gilt für Anmeldungen über Formulare. Online verkaufte Tickets sind schon
 bezahlt und werden wie bisher direkt eingelassen.
 
+### Teilnehmer von Hand anlegen
+
+Unter `/admin/teilnehmer` legt **Teilnehmer anlegen** jemanden ohne
+Online-Anmeldung an: Vorname, Nachname, Anzahl Personen, auf Wunsch E-Mail mit
+Bestätigung. Die Person bekommt Nummer(n) und QR-Code wie alle anderen;
+Höchstzahl und Anmeldeschluss gelten dabei nicht.
+
+Mit dem Haken **Eintritt frei** (`eintritt_frei: "ja"` an der Anmeldung) lässt
+der Scan sie ohne Kassieren ein und zeigt „Eintritt frei". Ohne Haken gilt der
+normale Eintritt. Wer angelegt hat, steht in `angelegt_von`.
+
 ### Teilnehmerliste: Sortierung und Ansichten
 
 Unter `/admin/teilnehmer` lässt sich nach Nummer, Name, Anmeldezeit,
