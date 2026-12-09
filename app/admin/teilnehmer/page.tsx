@@ -51,7 +51,7 @@ import {
   type Participant,
   type ParticipantField,
 } from "@/lib/participants"
-import { SUBMISSION_STATUS_LABELS, type SubmissionStatus } from "@/lib/forms"
+import { SUBMISSION_STATUS_LABELS, personsField, type SubmissionStatus } from "@/lib/forms"
 import { ParticipantQrShare } from "@/components/participant-qr-share"
 import { ParticipantShareButton } from "@/components/participant-share-button"
 import { ParticipantBulkShare } from "@/components/participant-bulk-share"
@@ -202,7 +202,11 @@ export default function AdminParticipantsPage() {
   useEffect(() => { if (formId) loadParticipants(formId) }, [formId, loadParticipants])
 
   const photo = useMemo(() => photoField(fields), [fields])
-  const highlights = useMemo(() => highlightFields(fields), [fields])
+  // Die Personenzahl hat ihre eigene Anzeige und braucht keine zweite Spalte
+  const highlights = useMemo(
+    () => highlightFields(fields).filter((f) => f.field_key !== personsField(fields)?.field_key),
+    [fields],
+  )
   const details = useMemo(() => detailFields(fields), [fields])
 
   const visible = useMemo(
