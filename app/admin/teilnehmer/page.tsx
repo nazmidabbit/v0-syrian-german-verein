@@ -329,6 +329,11 @@ export default function AdminParticipantsPage() {
       setAddError("Bitte mindestens den Vornamen eintragen.")
       return
     }
+    const addEmail = addForm.email.trim()
+    if (addEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addEmail)) {
+      setAddError("Die E-Mail-Adresse ist nicht vollständig. Du kannst das Feld auch leer lassen.")
+      return
+    }
     setAddBusy(true)
     try {
       const res = await fetch("/api/admin/participants/create", {
@@ -1054,6 +1059,8 @@ export default function AdminParticipantsPage() {
         >
           <form
             onSubmit={submitAdd}
+            noValidate
+            autoComplete="off"
             onClick={(e) => e.stopPropagation()}
             className="bg-background rounded-2xl w-full max-w-md p-6 space-y-4 max-h-[90vh] overflow-y-auto"
           >
@@ -1114,10 +1121,20 @@ export default function AdminParticipantsPage() {
             </label>
 
             <div>
-              <label className="text-sm font-medium" htmlFor="add-email">E-Mail (freiwillig)</label>
+              <label className="text-sm font-medium" htmlFor="add-email">
+                E-Mail <span className="font-normal text-muted-foreground">(freiwillig – kann leer bleiben)</span>
+              </label>
+              {/* Bewusst kein type="email": sonst sperrt der Browser das Anlegen,
+                  sobald er hier von sich aus etwas eintraegt (z. B. den Anmeldenamen) */}
               <Input
                 id="add-email"
-                type="email"
+                type="text"
+                inputMode="email"
+                name="einladung-email"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                dir="ltr"
                 value={addForm.email}
                 onChange={(e) => setAddForm((f) => ({ ...f, email: e.target.value }))}
               />
