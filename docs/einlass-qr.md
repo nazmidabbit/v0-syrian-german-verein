@@ -318,3 +318,20 @@ auch der Scanner benutzt.
 > Der Wert steht in `components/participant-qr-share.tsx` (`qrSize * 0.26`)
 > und in `app/admin/einlass/ausweise/page.tsx` (`w-[6mm]` bei 24 mm Code).
 > Ab etwa einem Drittel der Kantenlänge wird es eng.
+
+## Sondereinladungen (Einladungsnummer)
+
+Von Hand angelegte Teilnehmer bekommen eine eigene Nummernreihe je Formular: `E-1`, `E-2`, …
+(`data.einladung_nr`), eine Nummer je Einladung, egal wie viele Personen mitkommen. Die Nummer
+steht über dem QR-Code; Sondereinladungen sind in Liste, Ausweis-Bild, Mail und auf der Seite mit
+dem Einlass-Code violett. Am Einlass findet auch die Eingabe `E-7`, `e7` oder `E 7` die Einladung.
+Die E-Mail-Adresse ist beim Anlegen freiwillig.
+
+## Adresse und Uhrzeit unter dem QR-Code
+
+In den Anmelde-Einstellungen des Formulars gibt es „Uhrzeit der Veranstaltung“ und „Adresse der
+Veranstaltung“ (`forms.event_time`, `forms.venue`; Migration `supabase-migrations/event-venue.sql`).
+Das Datum kommt von der verknüpften Veranstaltung. Ist eine Adresse eingetragen, stehen Datum,
+Uhrzeit und Adresse unter dem QR-Code: im Fußbalken des Ausweis-Bildes, in der Bestätigungsmail
+und auf der Seite mit dem Einlass-Code. Ohne die Spalten oder ohne Eintrag bleibt alles wie bisher.
+Schon geteilte Bilder ändern sich nicht — sie müssen neu geteilt werden.
