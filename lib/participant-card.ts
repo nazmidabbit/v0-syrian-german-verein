@@ -12,6 +12,9 @@ const GREEN = "#006911" // entspricht --primary aus globals.css
 const GREEN_DARK = "#005400"
 const INK = "#171717"
 const MUTED = "#6b6b6b"
+// Sondereinladungen des Vereins: Violett statt Gruen
+const VIOLET = "#6d28d9"
+const VIOLET_DARK = "#4c1d95"
 
 export interface CardData {
   /** Inhalt des QR-Codes — die Adresse der Einlasskontrolle */
@@ -24,6 +27,8 @@ export interface CardData {
   eventTitle: string
   eventTitleAr: string
   eventDate: string
+  /** Sondereinladung: eigene Farbe, "Einladungsnummer" ueber dem Code */
+  invitation?: boolean
 }
 
 function roundedRect(
@@ -92,8 +97,11 @@ export async function drawCard(canvas: HTMLCanvasElement, data: CardData) {
   ctx.fillStyle = "#ffffff"
   ctx.fillRect(0, 0, WIDTH, HEIGHT)
 
+  const accent = data.invitation ? VIOLET : GREEN
+  const accentDark = data.invitation ? VIOLET_DARK : GREEN_DARK
+
   // Kopfband
-  ctx.fillStyle = GREEN
+  ctx.fillStyle = accent
   ctx.fillRect(0, 0, WIDTH, 280)
 
   if (logo) {
@@ -135,8 +143,14 @@ export async function drawCard(canvas: HTMLCanvasElement, data: CardData) {
   }
 
   // Nummer
-  if (data.nr) {
-    ctx.fillStyle = GREEN
+  if (data.nr && data.invitation) {
+    ctx.fillStyle = accent
+    ctx.font = "600 30px Outfit, system-ui, sans-serif"
+    ctx.fillText("Einladungsnummer  ·  \u200Fرقم الدعوة", WIDTH / 2, 328)
+    ctx.font = "700 100px Outfit, system-ui, sans-serif"
+    ctx.fillText(data.nr, WIDTH / 2, 422)
+  } else if (data.nr) {
+    ctx.fillStyle = accent
     ctx.font = "700 108px Outfit, system-ui, sans-serif"
     ctx.fillText(`#${data.nr}`, WIDTH / 2, 410)
   }
@@ -183,8 +197,8 @@ export async function drawCard(canvas: HTMLCanvasElement, data: CardData) {
   ctx.fillStyle = "#ffffff"
   roundedRect(ctx, qrX - 28, qrY - 28, qrSize + 56, qrSize + 56, 32)
   ctx.fill()
-  ctx.strokeStyle = "#e4e4e4"
-  ctx.lineWidth = 3
+  ctx.strokeStyle = data.invitation ? accent : "#e4e4e4"
+  ctx.lineWidth = data.invitation ? 8 : 3
   roundedRect(ctx, qrX - 28, qrY - 28, qrSize + 56, qrSize + 56, 32)
   ctx.stroke()
   if (qr) ctx.drawImage(qr, qrX, qrY, qrSize, qrSize)
@@ -209,7 +223,7 @@ export async function drawCard(canvas: HTMLCanvasElement, data: CardData) {
   ctx.fillText("يرجى إبرازه عند المدخل", WIDTH / 2, 1260)
   ctx.direction = "ltr"
 
-  ctx.fillStyle = GREEN_DARK
+  ctx.fillStyle = accentDark
   ctx.fillRect(0, HEIGHT - 60, WIDTH, 60)
   if (data.eventDate) {
     ctx.fillStyle = "rgba(255,255,255,.9)"
@@ -227,7 +241,8 @@ export async function renderCard(data: CardData): Promise<Blob | null> {
 }
 
 export function cardFileName(data: Pick<CardData, "nr" | "name">): string {
-  return `Teilnehmer-${data.nr || data.name || "Ausweis"}.png`.replace(/\s+/g, "-")
+  const art = /^E-/.test(data.nr) ? "Einladung" : "Teilnehmer"
+  return `${art}-${data.nr || data.name || "Ausweis"}.png`.replace(/\s+/g, "-")
 }
 
 export type ShareOutcome = "shared" | "saved" | "aborted"

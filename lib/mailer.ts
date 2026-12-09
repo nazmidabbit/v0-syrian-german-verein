@@ -176,7 +176,8 @@ export async function sendFormConfirmation(
   // Einlass-Ausweis: QR-Code als Bild und Referenznummer (= Teilnehmernummer)
   // nrBis: letzte Nummer, wenn mehrere Personen angemeldet sind.
   // pageUrl: Seite, die denselben Code im Browser zeigt.
-  pass?: { qrUrl: string; nr: string; nrBis?: string; persons?: number; pageUrl?: string },
+  // invitation: Sondereinladung des Vereins — eigene Farbe, Einladungsnummer ueber dem Code
+  pass?: { qrUrl: string; nr: string; nrBis?: string; persons?: number; pageUrl?: string; invitation?: boolean },
 ) {
   const from = process.env.MAIL_FROM || process.env.SMTP_USER;
   const name = escapeHtml(firstName);
@@ -210,7 +211,17 @@ export async function sendFormConfirmation(
     const text = isAr
       ? `شكراً لك — تم تأكيد تسجيلك في «${title}». يرجى إبراز رمز QR التالي عند الدخول، من الهاتف أو مطبوعاً.`
       : `vielen Dank — Ihre Anmeldung zu „${title}" ist bestätigt. Bitte zeigen Sie diesen QR-Code am Eingang vor, auf dem Handy oder ausgedruckt.`;
-    const refLabel = pass.nrBis
+    const inv = pass.invitation === true;
+    // Sondereinladungen in Violett, damit sie sich von Anmeldungen abheben
+    const accent = inv ? '#6d28d9' : '#166534';
+    const numberBlock = (label: string) => `
+            <p style="margin: 0 0 4px; color: #666; font-size: 12px; letter-spacing: 1px;">${label}</p>
+            <p style="margin: 0; font-family: 'Courier New', monospace; font-size: 28px; font-weight: bold; letter-spacing: 2px; color: ${inv ? accent : '#111'};" dir="ltr">${nr}</p>`;
+    const refLabel = inv
+      ? isAr
+        ? 'رقم الدعوة'
+        : 'Einladungsnummer'
+      : pass.nrBis
       ? isAr
         ? 'الأرقام المرجعية'
         : 'Referenznummern'
@@ -232,11 +243,12 @@ export async function sendFormConfirmation(
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;" dir="${isAr ? 'rtl' : 'ltr'}">
           <h2 style="color: #333;">${hello}</h2>
           <p style="line-height: 1.6;">${text}</p>
-          <div style="border: 1px solid #e5e5e5; border-radius: 16px; padding: 24px; margin: 24px 0; text-align: center;">
-            <p style="margin: 0 0 16px; font-weight: bold; color: #166534;">${title}</p>
+          <div style="border: ${inv ? `3px solid ${accent}` : '1px solid #e5e5e5'}; border-radius: 16px; padding: 24px; margin: 24px 0; text-align: center;${inv ? ' background: #f5f3ff;' : ''}">
+            ${inv ? `<p style="margin: 0 0 8px; display: inline-block; background: ${accent}; color: #fff; font-weight: bold; font-size: 13px; padding: 4px 14px; border-radius: 999px;">${isAr ? 'دعوة خاصة' : 'Sondereinladung'}</p>` : ''}
+            <p style="margin: 0 0 16px; font-weight: bold; color: ${accent};">${title}</p>
+            ${inv ? `<div style="margin: 0 0 16px;">${numberBlock(refLabel)}</div>` : ''}
             <img src="cid:einlass-qr@sygs" width="240" height="240" alt="QR" style="display: block; margin: 0 auto;" />
-            <p style="margin: 16px 0 4px; color: #666; font-size: 12px; letter-spacing: 1px;">${refLabel}</p>
-            <p style="margin: 0; font-family: 'Courier New', monospace; font-size: 28px; font-weight: bold; letter-spacing: 2px;" dir="ltr">${nr}</p>
+            ${inv ? '' : `<div style="margin: 16px 0 0;">${numberBlock(refLabel)}</div>`}
             ${personsLine ? `<p style="margin: 16px 0 0; font-size: 16px; color: #333;">${personsLine}</p>` : ''}
           </div>
           ${groupHint ? `<p style="line-height: 1.6;">${groupHint}</p>` : ''}

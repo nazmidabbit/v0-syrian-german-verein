@@ -6,7 +6,6 @@ import { MAX_PERSONS, personsField } from '@/lib/forms';
 import { FREE } from '@/lib/entry-fee';
 import { passKey } from '@/lib/form-token';
 import { SITE_URL } from '@/lib/site';
-import { vergebeneNummern, naechsteNummer, mitNummern, nummernEindeutigMachen } from '@/lib/teilnehmer-nummern';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,6 +26,23 @@ const bodySchema = z
     sendMail: z.boolean().optional().default(false),
   })
   .strict();
+
+// Naechste Einladungsnummer des Formulars. Die Reihe ist getrennt von den
+// Teilnehmernummern der Online-Anmeldung: E-1, E-2, …
+async function naechsteEinladungsnummer(formId: string): Promise<number> {
+  const { data } = await getSupabase()
+    .from('form_submissions')
+    .select('nr:data->>einladung_nr')
+    .eq('form_id', formId)
+    .not('data->>einladung_nr', 'is', null)
+    .limit(5000);
+  let hoechste = 0;
+  for (const zeile of (data || []) as Array<{ nr: string | null }>) {
+    const nr = Number(zeile.nr);
+    if (Number.isFinite(nr) && nr > hoechste) hoechste = nr;
+  }
+  return hoechste + 1;
+}
 
 export async function POST(request: Request) {
   try {
@@ -70,9 +86,9 @@ export async function POST(request: Request) {
     if (countKey) data[countKey] = String(input.persons);
     if (input.free) data[FREE] = 'ja';
 
-    // Von Hand angelegte Teilnehmer bekommen immer eine Nummer
-    let ersteNr = naechsteNummer(await vergebeneNummern(form.id), true) || 1;
-    data = mitNummern(data, ersteNr, input.persons);
+    // Eine Einladungsnummer je Einladung, egal wie viele Personen mitkommen
+    let einladungNr = await naechsteEinladungsnummer(form.id);
+    data = { ...data, einladung_nr: String(einladungNr) };
 
     const { data: inserted, error } = await supabase
       .from('form_submissions')
@@ -92,7 +108,21 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Anlegen fehlgeschlagen.' }, { status: 500 });
     }
 
-    ersteNr = await nummernEindeutigMachen(form.id, inserted.id, ersteNr, input.persons, data);
+    // Legen zwei Admins gleichzeitig an, behaelt die fruehere Einladung die
+    // Nummer und die spaetere bekommt die naechste
+    for (let versuch = 0; versuch < 3; versuch++) {
+      const { data: same } = await supabase
+        .from('form_submissions')
+        .select('id')
+        .eq('form_id', form.id)
+        .eq('data->>einladung_nr', String(einladungNr))
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true });
+      if (!same || same.length < 2 || same[0].id === inserted.id) break;
+      einladungNr = await naechsteEinladungsnummer(form.id);
+      data = { ...data, einladung_nr: String(einladungNr) };
+      await supabase.from('form_submissions').update({ data }).eq('id', inserted.id);
+    }
 
     const { data: participant } = await supabase
       .from('form_submissions')
@@ -108,8 +138,8 @@ export async function POST(request: Request) {
         const { sendFormConfirmation } = await import('@/lib/mailer');
         await sendFormConfirmation(email, input.firstName, form.title, 'de', false, {
           qrUrl: `${siteBase}/admin/einlass?c=${inserted.id}`,
-          nr: String(ersteNr),
-          nrBis: input.persons > 1 ? String(ersteNr + input.persons - 1) : '',
+          nr: `E-${einladungNr}`,
+          invitation: true,
           persons: input.persons,
           pageUrl: `${siteBase}/anmeldung/${inserted.id}?k=${passKey(inserted.id)}`,
         });

@@ -37,6 +37,7 @@ import {
   participantName,
   participantNameAr,
   participantNumber,
+  participantInvitation,
   participantNumberTo,
   participantPersons,
   sortParticipants,
@@ -492,6 +493,7 @@ export default function AdminParticipantsPage() {
     eventTitle: titel.de,
     eventTitleAr: titel.ar,
     eventDate: event ? formatDate(event.date) : "",
+    invitation: Boolean(participantInvitation(p)),
   })
 
   if (checking) {
@@ -820,9 +822,17 @@ export default function AdminParticipantsPage() {
                         <tr
                           key={p.id}
                           onClick={() => setDetailOf(p)}
-                          className="border-t border-border hover:bg-muted/50 cursor-pointer"
+                          className={`border-t border-border cursor-pointer ${
+                            participantInvitation(p)
+                              ? "bg-violet-50 hover:bg-violet-100 dark:bg-violet-950/40"
+                              : "hover:bg-muted/50"
+                          }`}
                         >
-                          <td className="px-4 py-2.5 font-bold tabular-nums whitespace-nowrap">
+                          <td
+                            className={`px-4 py-2.5 font-bold tabular-nums whitespace-nowrap ${
+                              participantInvitation(p) ? "text-violet-700 border-l-4 border-violet-600" : ""
+                            }`}
+                          >
                             {nr ? (nrTo ? `${nr}–${nrTo}` : nr) : "—"}
                           </td>
                           <td className="px-4 py-2.5">
@@ -874,7 +884,11 @@ export default function AdminParticipantsPage() {
                     <button
                       key={p.id}
                       onClick={() => setDetailOf(p)}
-                      className="flex items-center gap-2 text-left bg-background border border-border rounded-xl px-3 py-2.5 hover:border-primary/40"
+                      className={`flex items-center gap-2 text-left rounded-xl px-3 py-2.5 ${
+                        participantInvitation(p)
+                          ? "bg-violet-50 dark:bg-violet-950/40 border-2 border-violet-500"
+                          : "bg-background border border-border hover:border-primary/40"
+                      }`}
                     >
                       <span className={`h-2 w-2 rounded-full flex-shrink-0 ${STATUS_DOT[p.status]}`} />
                       {nr && (
@@ -910,7 +924,11 @@ export default function AdminParticipantsPage() {
                   return (
                     <div
                       key={p.id}
-                      className="group relative bg-background border border-border rounded-2xl overflow-hidden hover:border-primary/40 hover:shadow-lg transition-all"
+                      className={`group relative rounded-2xl overflow-hidden hover:shadow-lg transition-all ${
+                        participantInvitation(p)
+                          ? "bg-violet-50 dark:bg-violet-950/40 border-2 border-violet-500 hover:border-violet-600"
+                          : "bg-background border border-border hover:border-primary/40"
+                      }`}
                     >
                       {/* Teilen liegt neben der Kachel, nicht darin — ein Knopf
                           im Knopf waere ungueltiges HTML */}
@@ -971,6 +989,11 @@ export default function AdminParticipantsPage() {
                               </span>
                             )}
                             <h2 className="font-bold text-foreground truncate">{name}</h2>
+                            {participantInvitation(p) && (
+                              <span className="text-xs bg-violet-600 text-white font-medium px-2 py-0.5 rounded-full flex-shrink-0">
+                                Einladung
+                              </span>
+                            )}
                             {participantPersons(p, fields) > 1 && (
                               <span className="text-xs bg-primary/10 text-primary font-medium px-2 py-0.5 rounded-full flex-shrink-0">
                                 {participantPersons(p, fields)} Personen

@@ -53,8 +53,10 @@ export default async function RegistrationPassPage({
 
   const data = (submission.data || {}) as Record<string, string | boolean>
   const text = (key: string) => (typeof data[key] === "string" ? (data[key] as string).trim() : "")
-  const nr = text("teilnehmer_nr")
-  const nrBis = text("teilnehmer_nr_bis")
+  // Sondereinladung des Vereins: eigene Nummer, eigene Farbe
+  const invitation = text("einladung_nr")
+  const nr = invitation ? `E-${invitation}` : text("teilnehmer_nr")
+  const nrBis = invitation ? "" : text("teilnehmer_nr_bis")
   // Personenzahl: der reservierte Nummernblock, sonst die Angabe im Formular.
   // Gezeigt wird sie immer, wenn das Formular danach fragt — auch die "1".
   const persons = nrBis ? Number(nrBis) - Number(nr) + 1 : personsOf(fields, data)
@@ -75,7 +77,16 @@ export default async function RegistrationPassPage({
     <div className="min-h-screen flex flex-col">
       <Header />
       <main id="main" className="flex-1 pt-28 pb-16 px-6 bg-secondary">
-        <div className="max-w-md mx-auto bg-background rounded-2xl border border-border shadow-sm p-8 text-center">
+        <div
+          className={`max-w-md mx-auto rounded-2xl shadow-sm p-8 text-center ${
+            invitation ? "bg-violet-50 border-4 border-violet-600" : "bg-background border border-border"
+          }`}
+        >
+          {invitation && (
+            <p className="inline-block bg-violet-600 text-white text-sm font-bold rounded-full px-4 py-1 mb-3">
+              Sondereinladung · <span dir="rtl">دعوة خاصة</span>
+            </p>
+          )}
           <p className="text-sm font-medium text-primary">Einlass-Code</p>
           <p className="text-sm font-medium text-primary mb-4" dir="rtl">
             رمز الدخول
@@ -90,16 +101,32 @@ export default async function RegistrationPassPage({
 
           {confirmed ? (
             <>
+              {/* Bei einer Sondereinladung steht die Nummer ueber dem Code */}
+              {invitation && (
+                <div className="mt-5">
+                  <p className="text-xs tracking-widest text-violet-700">
+                    EINLADUNGSNUMMER · <span dir="rtl">رقم الدعوة</span>
+                  </p>
+                  <p className="font-mono text-4xl font-bold tracking-wider mt-1 text-violet-700" dir="ltr">
+                    {nr}
+                  </p>
+                </div>
+              )}
+
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={qr} alt="QR-Code" width={280} height={280} className="mx-auto my-6 rounded-lg" />
 
-              <p className="text-xs tracking-widest text-muted-foreground">
-                {nrBis ? "REFERENZNUMMERN" : "REFERENZNUMMER"} ·{" "}
-                <span dir="rtl">{nrBis ? "الأرقام المرجعية" : "الرقم المرجعي"}</span>
-              </p>
-              <p className="font-mono text-3xl font-bold tracking-wider mt-1" dir="ltr">
-                {nrBis ? `${nr} – ${nrBis}` : nr}
-              </p>
+              {!invitation && (
+                <>
+                  <p className="text-xs tracking-widest text-muted-foreground">
+                    {nrBis ? "REFERENZNUMMERN" : "REFERENZNUMMER"} ·{" "}
+                    <span dir="rtl">{nrBis ? "الأرقام المرجعية" : "الرقم المرجعي"}</span>
+                  </p>
+                  <p className="font-mono text-3xl font-bold tracking-wider mt-1" dir="ltr">
+                    {nrBis ? `${nr} – ${nrBis}` : nr}
+                  </p>
+                </>
+              )}
 
               {showPersons && (
                 <p className="mt-4 text-base text-foreground">

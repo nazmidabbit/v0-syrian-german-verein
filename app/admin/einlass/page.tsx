@@ -32,6 +32,7 @@ import {
   participantName,
   participantNameAr,
   participantNumber,
+  participantInvitation,
   participantNumberTo,
   participantPersons,
   type Participant,
@@ -685,6 +686,11 @@ export default function AdminEinlassPage() {
                     {/* Wer */}
                     <div>
                       <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                        {participantInvitation(result.participant) && (
+                          <span className="text-base font-bold bg-violet-700 text-white ring-2 ring-white rounded-lg px-2.5 py-1">
+                            Sondereinladung · <span dir="rtl">دعوة خاصة</span>
+                          </span>
+                        )}
                         {participantNumber(result.participant) && (
                           <span className="text-base font-bold tabular-nums bg-black/20 rounded-lg px-2.5 py-1">
                             Nr. {participantNumber(result.participant)}
@@ -887,8 +893,9 @@ export default function AdminEinlassPage() {
                 <Input
                   value={manual}
                   onChange={(e) => setManual(e.target.value)}
-                  placeholder="Teilnehmernummer, z. B. 42"
-                  inputMode="numeric"
+                  placeholder="Nummer, z. B. 42 oder E-7"
+                  inputMode="text"
+                  autoCapitalize="characters"
                   className="h-12"
                 />
                 <Button type="submit" variant="secondary" className="h-12 px-5" disabled={busy || !formId}>

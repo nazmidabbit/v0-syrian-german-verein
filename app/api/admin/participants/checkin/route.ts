@@ -27,8 +27,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Der QR-Code enthaelt eine Adresse wie https://…/admin/einlass?c=<id>.
 // Wer stattdessen die Nummer eintippt, kommt hier mit "42" an.
-function resolveCode(raw: string): { id?: string; nr?: string } {
+function resolveCode(raw: string): { id?: string; nr?: string; inv?: string } {
   const code = raw.trim();
+
+  // Einladungsnummer: "E-7", "e7", "E 7"
+  const invitation = code.match(/^E\s*-?\s*(\d{1,6})$/i);
+  if (invitation) return { inv: String(Number(invitation[1])) };
 
   if (UUID.test(code)) return { id: code };
 
@@ -66,7 +70,7 @@ export async function POST(request: Request) {
     const { formId, code, action } = parsed.data;
     const kassiert = action === 'paid';
     const target = resolveCode(code);
-    if (!target.id && !target.nr) {
+    if (!target.id && !target.nr && !target.inv) {
       return NextResponse.json({ found: false, reason: 'unreadable' });
     }
 
@@ -78,7 +82,9 @@ export async function POST(request: Request) {
 
     let { data: found, error } = target.id
       ? await query.eq('id', target.id).maybeSingle()
-      : await query.eq('data->>teilnehmer_nr', target.nr).maybeSingle();
+      : target.inv
+        ? await query.eq('data->>einladung_nr', target.inv).maybeSingle()
+        : await query.eq('data->>teilnehmer_nr', target.nr).maybeSingle();
 
     // Bei einer Gruppe gilt jede Nummer des Blocks, nicht nur die erste
     if (!found && !error && target.nr) {

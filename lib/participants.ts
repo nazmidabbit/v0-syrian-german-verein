@@ -68,14 +68,25 @@ export function matchesFilters(p: Participant, filters: FilterValues): boolean {
   return Object.entries(filters).every(([key, value]) => !value || fieldValue(p, key) === value)
 }
 
-// Laufende Nummer auf dem Ausweis und im QR-Code
+// Sondereinladung: vom Verein von Hand angelegt, mit eigener Nummernreihe.
+// Liefert die Einladungsnummer in der gezeigten Form ("E-7") oder "".
+export function participantInvitation(p: { data: Record<string, unknown> }): string {
+  const value = p.data["einladung_nr"]
+  return typeof value === "string" && value.trim() ? `E-${value.trim()}` : ""
+}
+
+// Laufende Nummer auf dem Ausweis und im QR-Code. Bei einer Sondereinladung
+// ist das die Einladungsnummer — sie hat Vorrang vor einer alten Teilnehmernummer.
 export function participantNumber(p: Participant): string {
+  const invitation = participantInvitation(p)
+  if (invitation) return invitation
   const value = p.data["teilnehmer_nr"]
   return typeof value === "string" ? value.trim() : ""
 }
 
 // Letzte Nummer, wenn die Anmeldung mehrere Personen umfasst
 export function participantNumberTo(p: Participant): string {
+  if (participantInvitation(p)) return ""
   const value = p.data["teilnehmer_nr_bis"]
   return typeof value === "string" ? value.trim() : ""
 }
@@ -106,14 +117,18 @@ export function sortParticipants(
   fields: ParticipantField[],
   sort: ParticipantSort,
 ): Participant[] {
-  const nr = (p: Participant) => Number(participantNumber(p)) || Number.MAX_SAFE_INTEGER
+  // Sondereinladungen stehen nach den Anmeldungen, unter sich nach ihrer Nummer
+  const nr = (p: Participant) =>
+    participantInvitation(p)
+      ? 1_000_000 + (Number(p.data["einladung_nr"]) || 0)
+      : Number(participantNumber(p)) || Number.MAX_SAFE_INTEGER
   const byNr = (a: Participant, b: Participant) => nr(a) - nr(b)
   const copy = [...list]
   switch (sort) {
     case "nr":
       return copy.sort(byNr)
     case "nr_desc":
-      return copy.sort((a, b) => (Number(participantNumber(b)) || 0) - (Number(participantNumber(a)) || 0))
+      return copy.sort((a, b) => (nr(b) === Number.MAX_SAFE_INTEGER ? 0 : nr(b)) - (nr(a) === Number.MAX_SAFE_INTEGER ? 0 : nr(a)))
     case "name":
       return copy.sort((a, b) => participantName(fields, a).localeCompare(participantName(fields, b), "de"))
     case "newest":
