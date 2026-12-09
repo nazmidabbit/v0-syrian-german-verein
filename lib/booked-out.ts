@@ -40,10 +40,12 @@ export async function markBookedOut<T extends { registration_forms?: LinkedForm[
   events: T[],
 ): Promise<T[]> {
   for (const event of events) {
+    // Je Formular: An einer Veranstaltung koennen mehrere Formulare haengen
+    // (z. B. Anmeldung und Ehrung) — ein noch offenes aendert nichts daran,
+    // dass die geschlossene Anmeldung ausgebucht ist.
     const forms = event.registration_forms || [];
-    const anyActive = forms.some((form) => form.is_active);
     for (const form of forms) {
-      form.booked_out = !anyActive && !form.is_active && form.id ? await hasSubmissions(form.id) : false;
+      form.booked_out = !form.is_active && form.id ? await hasSubmissions(form.id) : false;
       delete form.id;
     }
   }

@@ -86,7 +86,7 @@ export default function EventsPage() {
                   const detailPath = `/veranstaltungen/${event.id}`
                   const registration = (event.registration_forms || []).find((f) => f.is_active)
                   // Anmeldung vom Verein geschlossen: alle Plaetze sind reserviert
-                  const bookedOut = !registration && (event.registration_forms || []).some((f) => f.booked_out)
+                  const bookedOut = (event.registration_forms || []).some((f) => f.booked_out)
                   const closed = registration?.closes_at
                     ? new Date(registration.closes_at).getTime() < Date.now()
                     : false

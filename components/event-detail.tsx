@@ -45,7 +45,7 @@ export function EventDetail({ event }: { event: EventDetailData }) {
 
   const registration = (event.registration_forms || []).find((form) => form.is_active)
   // Anmeldung vom Verein geschlossen: alle Plaetze sind reserviert
-  const bookedOut = !registration && (event.registration_forms || []).some((form) => form.booked_out)
+  const bookedOut = (event.registration_forms || []).some((form) => form.booked_out)
   const registrationClosed = registration?.closes_at
     ? new Date(registration.closes_at).getTime() < Date.now()
     : false
