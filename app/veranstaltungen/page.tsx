@@ -20,7 +20,7 @@ interface Event {
   image_urls: string[]
   video_urls: string[]
   // Aus dem Formular-Baukasten verknuepfte Anmeldung (0 oder 1 aktives)
-  registration_forms?: { slug: string; is_active: boolean; closes_at: string | null }[]
+  registration_forms?: { slug: string; is_active: boolean; closes_at: string | null; booked_out?: boolean }[]
 }
 
 export default function EventsPage() {
@@ -85,6 +85,8 @@ export default function EventsPage() {
                 {events.map((event) => {
                   const detailPath = `/veranstaltungen/${event.id}`
                   const registration = (event.registration_forms || []).find((f) => f.is_active)
+                  // Anmeldung vom Verein geschlossen: alle Plaetze sind reserviert
+                  const bookedOut = !registration && (event.registration_forms || []).some((f) => f.booked_out)
                   const closed = registration?.closes_at
                     ? new Date(registration.closes_at).getTime() < Date.now()
                     : false
@@ -133,6 +135,12 @@ export default function EventsPage() {
                         </p>
 
                         <div className="mt-6 flex flex-wrap items-center gap-3">
+                          {bookedOut && (
+                            <div className="w-full rounded-xl bg-orange-100 text-orange-900 px-4 py-3 font-semibold leading-relaxed">
+                              <p dir="ltr">Alle Plätze sind reserviert.</p>
+                              <p dir="rtl" lang="ar">جميع الأماكن محجوزة.</p>
+                            </div>
+                          )}
                           {/* Anmeldung, sofern ein aktives Formular verknuepft ist */}
                           {registration && (
                             closed ? (

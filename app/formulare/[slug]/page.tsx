@@ -75,6 +75,8 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
   const [formToken, setFormToken] = useState("")
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
+  // Anmeldung vom Verein geschlossen: alle Plaetze sind reserviert
+  const [bookedOut, setBookedOut] = useState(false)
   const [values, setValues] = useState<Record<string, string | boolean>>({})
   const [fieldErrors, setFieldErrors] = useState<Record<string, boolean>>({})
   // Honeypot ausserhalb der eigentlichen Formulardaten
@@ -107,6 +109,8 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
         }
         setValues(initial)
       } else {
+        const data = await res.json().catch(() => ({}))
+        if (data.error === "bookedOut") setBookedOut(true)
         setNotFound(true)
       }
     } catch {
@@ -374,6 +378,36 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
         <Header />
         <main id="main" className="flex-1 flex items-center justify-center pt-20">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        </main>
+        <Footer />
+      </div>
+    )
+  }
+
+  if (bookedOut) {
+    return (
+      <div className="min-h-screen flex flex-col">
+        <Header />
+        <main id="main" className="flex-1 flex items-center justify-center px-6 pt-20">
+          <div className="text-center max-w-md">
+            <Users className="h-16 w-16 text-primary mx-auto mb-4" />
+            {/* Bewusst immer in beiden Sprachen */}
+            <p className="text-2xl font-bold text-foreground" dir="ltr">
+              Alle Plätze sind reserviert.
+            </p>
+            <p className="text-2xl font-bold text-foreground mt-2" dir="rtl" lang="ar">
+              جميع الأماكن محجوزة.
+            </p>
+            <p className="text-base text-muted-foreground mt-4" dir="ltr">
+              Eine Anmeldung ist leider nicht mehr möglich.
+            </p>
+            <p className="text-base text-muted-foreground mt-1 mb-6" dir="rtl" lang="ar">
+              نعتذر، لم يعد التسجيل ممكناً.
+            </p>
+            <Button asChild>
+              <Link href="/veranstaltungen">{td.backHome}</Link>
+            </Button>
+          </div>
         </main>
         <Footer />
       </div>

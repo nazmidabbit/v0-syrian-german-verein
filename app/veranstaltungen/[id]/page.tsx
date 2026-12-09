@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import { cache } from "react"
 import { notFound } from "next/navigation"
 import { getSupabase } from "@/lib/supabase"
+import { markBookedOut } from "@/lib/booked-out"
 import { SITE_NAME } from "@/lib/site"
 import { EventDetail, type EventDetailData } from "@/components/event-detail"
 
@@ -21,10 +22,15 @@ const loadEvent = cache(async (id: string): Promise<EventDetailData | null> => {
   // gibt es die Verknuepfung nicht — dann ohne sie laden.
   const withForms = await supabase
     .from("events")
-    .select("*, registration_forms:forms!forms_event_id_fkey(slug, is_active, closes_at)")
+    .select("*, registration_forms:forms!forms_event_id_fkey(id, slug, is_active, closes_at)")
     .eq("id", id)
     .maybeSingle()
-  if (!withForms.error) return (withForms.data as EventDetailData | null) ?? null
+  if (!withForms.error) {
+    const event = (withForms.data as EventDetailData | null) ?? null
+    // Geschlossene Anmeldung als "ausgebucht" kennzeichnen
+    if (event) await markBookedOut([event])
+    return event
+  }
 
   const plain = await supabase.from("events").select("*").eq("id", id).maybeSingle()
   return (plain.data as EventDetailData | null) ?? null

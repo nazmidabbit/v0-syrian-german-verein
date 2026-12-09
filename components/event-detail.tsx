@@ -21,7 +21,7 @@ export interface EventDetailData {
   date: string
   image_urls: string[] | null
   video_urls: string[] | null
-  registration_forms?: { slug: string; is_active: boolean; closes_at: string | null }[] | null
+  registration_forms?: { slug: string; is_active: boolean; closes_at: string | null; booked_out?: boolean }[] | null
 }
 
 // Detailseite einer Veranstaltung. Die Daten kommen vom Server (fuer die
@@ -44,6 +44,8 @@ export function EventDetail({ event }: { event: EventDetailData }) {
   })
 
   const registration = (event.registration_forms || []).find((form) => form.is_active)
+  // Anmeldung vom Verein geschlossen: alle Plaetze sind reserviert
+  const bookedOut = !registration && (event.registration_forms || []).some((form) => form.booked_out)
   const registrationClosed = registration?.closes_at
     ? new Date(registration.closes_at).getTime() < Date.now()
     : false
@@ -134,6 +136,13 @@ export function EventDetail({ event }: { event: EventDetailData }) {
                         </Link>
                       </Button>
                     )}
+                  </div>
+                )}
+
+                {bookedOut && (
+                  <div className="mt-8 rounded-xl bg-orange-100 text-orange-900 px-4 py-3 font-semibold leading-relaxed">
+                    <p dir="ltr">Alle Plätze sind reserviert.</p>
+                    <p dir="rtl" lang="ar">جميع الأماكن محجوزة.</p>
                   </div>
                 )}
 

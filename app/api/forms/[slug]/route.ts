@@ -128,7 +128,10 @@ export async function GET(
 
     const loaded = await loadActiveForm(slug);
     if (!loaded) {
-      return NextResponse.json({ error: 'notFound' }, { status: 404 });
+      // Vom Verein geschlossene Anmeldung: "Alle Plaetze sind reserviert"
+      const { isBookedOutSlug } = await import('@/lib/booked-out');
+      const bookedOut = await isBookedOutSlug(slug);
+      return NextResponse.json({ error: bookedOut ? 'bookedOut' : 'notFound' }, { status: 404 });
     }
 
     const state = await registrationState(loaded.form as RegistrationForm, loaded.fields);

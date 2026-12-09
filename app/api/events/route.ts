@@ -17,7 +17,7 @@ export async function GET(request: Request) {
     };
 
     let { data: events, error } = await buildQuery(
-      '*, registration_forms:forms!forms_event_id_fkey(slug, is_active, closes_at)',
+      '*, registration_forms:forms!forms_event_id_fkey(id, slug, is_active, closes_at)',
     );
 
     if (error) {
@@ -29,7 +29,11 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Fehler beim Laden der Events.' }, { status: 500 });
     }
 
-    return NextResponse.json({ events: events || [] });
+    // Geschlossene Anmeldung als "ausgebucht" kennzeichnen
+    const { markBookedOut } = await import('@/lib/booked-out');
+    const list = await markBookedOut((events || []) as unknown as Array<Record<string, unknown>>);
+
+    return NextResponse.json({ events: list });
   } catch {
     return NextResponse.json({ error: 'Fehler beim Laden der Events.' }, { status: 500 });
   }
