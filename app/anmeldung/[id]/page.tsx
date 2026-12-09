@@ -8,6 +8,7 @@ import { verifyPassKey } from "@/lib/form-token"
 import { SITE_URL } from "@/lib/site"
 import { personsField, personsOf } from "@/lib/forms"
 import { RegistrationCancel } from "@/components/registration-cancel"
+import { getEventWhere, whenLine } from "@/lib/form-venue"
 
 // Einlass-Code einer Anmeldung im Browser — das Ziel des Links aus der
 // Bestaetigungsmail. Ohne gueltigen Schluessel (?k=) gibt es die Seite nicht.
@@ -50,6 +51,10 @@ export default async function RegistrationPassPage({
     .select("field_key, field_type")
     .eq("form_id", submission.form_id)
   const fields = (fieldRows || []) as { field_key: string; field_type: string }[]
+
+  // Wann und wo — steht unter dem QR-Code
+  const where = await getEventWhere(submission.form_id)
+  const when = whenLine(where)
 
   const data = (submission.data || {}) as Record<string, string | boolean>
   const text = (key: string) => (typeof data[key] === "string" ? (data[key] as string).trim() : "")
@@ -136,6 +141,13 @@ export default async function RegistrationPassPage({
                     عدد الأشخاص المسجّلين: <strong>{persons}</strong>
                   </span>
                 </p>
+              )}
+
+              {(when || where.venue) && (
+                <div className="mt-5 border-t border-border pt-4 text-foreground" dir="ltr">
+                  {when && <p className="text-lg font-bold">{when}</p>}
+                  {where.venue && <p className="text-base mt-0.5">{where.venue}</p>}
+                </div>
               )}
 
               <p className="text-sm text-muted-foreground mt-6 leading-relaxed">

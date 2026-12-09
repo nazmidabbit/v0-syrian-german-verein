@@ -84,7 +84,11 @@ export async function GET(
       paidCount: payments.filter((p) => p.paid).length,
     };
 
-    return NextResponse.json({ form, event, fields: fields || [], participants: rows, counts, cash });
+    // Ort und Uhrzeit fuer das Ausweis-Bild
+    const { getEventWhere } = await import('@/lib/form-venue');
+    const where = await getEventWhere(id);
+
+    return NextResponse.json({ form, event, where, fields: fields || [], participants: rows, counts, cash });
   } catch {
     return NextResponse.json({ error: 'Serverfehler.' }, { status: 500 });
   }

@@ -87,6 +87,9 @@ export default function AdminFormFieldsPage({ params }: { params: Promise<{ id: 
   const [maxParticipants, setMaxParticipants] = useState("")
   // Eintritt pro Person in Euro, wie getippt ("5" oder "7,50")
   const [entryFee, setEntryFee] = useState("")
+  // Adresse und Uhrzeit der Veranstaltung — stehen unter dem QR-Code
+  const [venue, setVenue] = useState("")
+  const [eventTime, setEventTime] = useState("")
   const [closesAt, setClosesAt] = useState("")
   const [waitlistEnabled, setWaitlistEnabled] = useState(false)
   const [uniqueByEmail, setUniqueByEmail] = useState(false)
@@ -114,6 +117,8 @@ export default function AdminFormFieldsPage({ params }: { params: Promise<{ id: 
         setEntryFee(
           data.form?.entry_fee_cents ? (data.form.entry_fee_cents / 100).toFixed(2).replace(".", ",").replace(",00", "") : "",
         )
+        setVenue(data.form?.venue || "")
+        setEventTime(data.form?.event_time || "")
         setClosesAt(data.form?.closes_at ? toLocalInput(data.form.closes_at) : "")
         setWaitlistEnabled(Boolean(data.form?.waitlist_enabled))
         setUniqueByEmail(Boolean(data.form?.unique_by_email))
@@ -182,6 +187,8 @@ export default function AdminFormFieldsPage({ params }: { params: Promise<{ id: 
           eventId: eventId || null,
           maxParticipants: max ? Number(max) : null,
           entryFeeCents: fee ? Math.round(Number(fee) * 100) : 0,
+          venue: venue.trim(),
+          eventTime: eventTime.trim(),
           closesAt: closesAt ? new Date(closesAt).toISOString() : null,
           waitlistEnabled,
           uniqueByEmail,
@@ -447,6 +454,34 @@ export default function AdminFormFieldsPage({ params }: { params: Promise<{ id: 
                       />
                       <p className="text-xs text-muted-foreground mt-1">
                         Beim Scannen zeigt der Einlass Personen × Eintritt und lässt erst nach „Bezahlt“ ein.
+                      </p>
+                    </div>
+
+                    <div>
+                      <Label htmlFor="event-time">Uhrzeit der Veranstaltung</Label>
+                      <Input
+                        id="event-time"
+                        maxLength={60}
+                        placeholder="z. B. 17:00 Uhr"
+                        value={eventTime}
+                        onChange={(e) => setEventTime(e.target.value)}
+                      />
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Steht mit dem Datum der Veranstaltung unter dem QR-Code.
+                      </p>
+                    </div>
+
+                    <div>
+                      <Label htmlFor="venue">Adresse der Veranstaltung</Label>
+                      <Input
+                        id="venue"
+                        maxLength={120}
+                        placeholder="z. B. Halle, Straße 1, 66111 Saarbrücken"
+                        value={venue}
+                        onChange={(e) => setVenue(e.target.value)}
+                      />
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Steht unter dem QR-Code: auf dem Ausweis-Bild, in der Mail und auf der Seite mit dem Einlass-Code.
                       </p>
                     </div>
 

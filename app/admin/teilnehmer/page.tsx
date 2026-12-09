@@ -96,6 +96,8 @@ export default function AdminParticipantsPage() {
   const [forms, setForms] = useState<FormOption[]>([])
   const [formId, setFormId] = useState("")
   const [event, setEvent] = useState<EventInfo | null>(null)
+  // Uhrzeit und Adresse aus den Formular-Einstellungen, fuer das Ausweis-Bild
+  const [where, setWhere] = useState({ time: "", venue: "" })
   const [form, setForm] = useState<FormInfo | null>(null)
   const [fields, setFields] = useState<ParticipantField[]>([])
   const [participants, setParticipants] = useState<Participant[]>([])
@@ -186,6 +188,7 @@ export default function AdminParticipantsPage() {
       }
       const data = await res.json()
       setEvent(data.event)
+      setWhere({ time: data.where?.time || "", venue: data.where?.venue || "" })
       setForm(data.form)
       setFields(data.fields || [])
       setParticipants(data.participants || [])
@@ -502,6 +505,8 @@ export default function AdminParticipantsPage() {
     eventTitle: titel.de,
     eventTitleAr: titel.ar,
     eventDate: event ? formatDate(event.date) : "",
+    eventTime: where.time,
+    venue: where.venue,
     invitation: Boolean(participantInvitation(p)),
   })
 

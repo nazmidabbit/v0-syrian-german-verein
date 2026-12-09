@@ -27,6 +27,10 @@ export interface CardData {
   eventTitle: string
   eventTitleAr: string
   eventDate: string
+  /** Uhrzeit der Veranstaltung, freier Text ("17:00 Uhr") */
+  eventTime?: string
+  /** Adresse der Veranstaltung — steht mit Datum und Zeit unter dem QR-Code */
+  venue?: string
   /** Sondereinladung: eigene Farbe, "Einladungsnummer" ueber dem Code */
   invitation?: boolean
 }
@@ -77,8 +81,15 @@ export async function drawCard(canvas: HTMLCanvasElement, data: CardData) {
   const ctx = canvas.getContext("2d")
   if (!ctx) return
 
+  // Mit Adresse wird die Karte laenger: Der Fussbalken traegt dann zwei
+  // Zeilen (Datum · Uhrzeit und Adresse) statt nur das Datum
+  const when = [data.eventDate, data.eventTime].filter(Boolean).join("  ·  ")
+  const venue = (data.venue || "").trim()
+  const barHeight = venue ? 170 : 60
+  const height = HEIGHT + barHeight - 60
+
   canvas.width = WIDTH
-  canvas.height = HEIGHT
+  canvas.height = height
 
   // Erst wenn die Schriften da sind, stimmt die Breitenmessung
   try {
@@ -95,7 +106,7 @@ export async function drawCard(canvas: HTMLCanvasElement, data: CardData) {
   ])
 
   ctx.fillStyle = "#ffffff"
-  ctx.fillRect(0, 0, WIDTH, HEIGHT)
+  ctx.fillRect(0, 0, WIDTH, height)
 
   const accent = data.invitation ? VIOLET : GREEN
   const accentDark = data.invitation ? VIOLET_DARK : GREEN_DARK
@@ -224,11 +235,24 @@ export async function drawCard(canvas: HTMLCanvasElement, data: CardData) {
   ctx.direction = "ltr"
 
   ctx.fillStyle = accentDark
-  ctx.fillRect(0, HEIGHT - 60, WIDTH, 60)
-  if (data.eventDate) {
+  ctx.fillRect(0, height - barHeight, WIDTH, barHeight)
+  if (venue) {
+    // Wann und wo — gross genug, um es auf dem Handy ohne Zoomen zu lesen
+    const top = height - barHeight
+    ctx.fillStyle = "#ffffff"
+    if (when) {
+      const size = fitText(ctx, when, WIDTH - 100, 44, 700)
+      ctx.font = `700 ${size}px Outfit, system-ui, sans-serif`
+      ctx.fillText(when, WIDTH / 2, top + 72)
+    }
+    ctx.fillStyle = "rgba(255,255,255,.92)"
+    const size = fitText(ctx, venue, WIDTH - 100, 36, 500)
+    ctx.font = `500 ${size}px Outfit, system-ui, sans-serif`
+    ctx.fillText(venue, WIDTH / 2, when ? top + 128 : top + 100)
+  } else if (when) {
     ctx.fillStyle = "rgba(255,255,255,.9)"
     ctx.font = "500 28px Outfit, system-ui, sans-serif"
-    ctx.fillText(data.eventDate, WIDTH / 2, HEIGHT - 22)
+    ctx.fillText(when, WIDTH / 2, height - 22)
   }
 }
 

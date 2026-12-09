@@ -136,12 +136,16 @@ export async function POST(request: Request) {
       try {
         const siteBase = (process.env.NEXT_PUBLIC_BASE_URL || SITE_URL).replace(/\/+$/, '');
         const { sendFormConfirmation } = await import('@/lib/mailer');
+        const { getEventWhere, whenLine } = await import('@/lib/form-venue');
+        const where = await getEventWhere(form.id);
         await sendFormConfirmation(email, input.firstName, form.title, 'de', false, {
           qrUrl: `${siteBase}/admin/einlass?c=${inserted.id}`,
           nr: `E-${einladungNr}`,
           invitation: true,
           persons: input.persons,
           pageUrl: `${siteBase}/anmeldung/${inserted.id}?k=${passKey(inserted.id)}`,
+          when: whenLine(where),
+          venue: where.venue,
         });
       } catch (e) {
         console.error('Bestaetigung fuer angelegten Teilnehmer:', (e as Error)?.message);

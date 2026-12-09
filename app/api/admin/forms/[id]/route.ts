@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { getSupabase } from '@/lib/supabase';
 import { getAuthUser, hasPermission } from '@/lib/auth';
 import { getEntryFeeCents, isMissingColumn } from '@/lib/entry-fee';
+import { EVENT_TIME_MAX, VENUE_MAX, getEventWhere } from '@/lib/form-venue';
 
 const FORM_COLUMNS =
   'id, title, title_ar, description, description_ar, slug, is_active, created_at, event_id, max_participants, closes_at, waitlist_enabled, unique_by_email';
@@ -25,6 +26,9 @@ const patchSchema = z
     uniqueByEmail: z.boolean().optional(),
     // Eintritt pro Person in Cent, bar am Eingang; 0 = kein Eintritt
     entryFeeCents: z.number().int().min(0).max(100_000).optional(),
+    // Adresse und Uhrzeit der Veranstaltung, stehen unter dem QR-Code
+    venue: z.string().trim().max(VENUE_MAX).optional(),
+    eventTime: z.string().trim().max(EVENT_TIME_MAX).optional(),
   })
   .strict();
 
@@ -63,7 +67,13 @@ export async function GET(
     // Eigene Abfrage: die Spalte gibt es erst nach entry-fee.sql
     const entryFeeCents = await getEntryFeeCents(id);
 
-    return NextResponse.json({ form: { ...form, entry_fee_cents: entryFeeCents }, fields: fields || [] });
+    // Ebenso: Ort und Uhrzeit gibt es erst nach event-venue.sql
+    const where = await getEventWhere(id);
+
+    return NextResponse.json({
+      form: { ...form, entry_fee_cents: entryFeeCents, venue: where.venue, event_time: where.time },
+      fields: fields || [],
+    });
   } catch {
     return NextResponse.json({ error: 'Serverfehler.' }, { status: 500 });
   }
@@ -110,6 +120,25 @@ export async function PATCH(
 
     if (error || !data) {
       return NextResponse.json({ error: 'Formular nicht gefunden.' }, { status: 404 });
+    }
+
+    if (parsed.data.venue !== undefined || parsed.data.eventTime !== undefined) {
+      const whereUpdate: Record<string, string> = {};
+      if (parsed.data.venue !== undefined) whereUpdate.venue = parsed.data.venue;
+      if (parsed.data.eventTime !== undefined) whereUpdate.event_time = parsed.data.eventTime;
+      const { error: whereError } = await getSupabase().from('forms').update(whereUpdate).eq('id', id);
+      // Ohne Spalten laesst sich "nichts eingetragen" trotzdem speichern
+      const leer = !parsed.data.venue && !parsed.data.eventTime;
+      if (whereError && !(isMissingColumn(whereError.code) && leer)) {
+        return NextResponse.json(
+          {
+            error: isMissingColumn(whereError.code)
+              ? 'Adresse und Uhrzeit lassen sich noch nicht speichern. Bitte zuerst supabase-migrations/event-venue.sql in Supabase ausführen. Die übrigen Einstellungen sind gespeichert.'
+              : 'Adresse und Uhrzeit konnten nicht gespeichert werden.',
+          },
+          { status: 500 },
+        );
+      }
     }
 
     if (parsed.data.entryFeeCents !== undefined) {

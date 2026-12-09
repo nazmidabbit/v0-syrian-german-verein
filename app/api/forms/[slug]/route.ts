@@ -351,13 +351,20 @@ export async function POST(
         typeof result.cleaned['first_name'] === 'string' ? result.cleaned['first_name'] : '';
       try {
         const { sendFormConfirmation } = await import('@/lib/mailer');
+        // Wann und wo steht unter dem QR-Code
+        let passMitOrt: typeof pass | (NonNullable<typeof pass> & { when: string; venue: string }) = pass;
+        if (pass) {
+          const { getEventWhere, whenLine } = await import('@/lib/form-venue');
+          const where = await getEventWhere(loaded.form.id);
+          passMitOrt = { ...pass, when: whenLine(where), venue: where.venue };
+        }
         await sendFormConfirmation(
           submitterEmail,
           firstName,
           formTitle,
           parsed.data.locale,
           status === 'waitlist',
-          pass,
+          passMitOrt,
         );
         mailed = true;
       } catch (mailError) {

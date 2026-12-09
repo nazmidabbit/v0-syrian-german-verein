@@ -177,7 +177,7 @@ export async function sendFormConfirmation(
   // nrBis: letzte Nummer, wenn mehrere Personen angemeldet sind.
   // pageUrl: Seite, die denselben Code im Browser zeigt.
   // invitation: Sondereinladung des Vereins — eigene Farbe, Einladungsnummer ueber dem Code
-  pass?: { qrUrl: string; nr: string; nrBis?: string; persons?: number; pageUrl?: string; invitation?: boolean },
+  pass?: { qrUrl: string; nr: string; nrBis?: string; persons?: number; pageUrl?: string; invitation?: boolean; when?: string; venue?: string },
 ) {
   const from = process.env.MAIL_FROM || process.env.SMTP_USER;
   const name = escapeHtml(firstName);
@@ -211,6 +211,16 @@ export async function sendFormConfirmation(
     const text = isAr
       ? `شكراً لك — تم تأكيد تسجيلك في «${title}». يرجى إبراز رمز QR التالي عند الدخول، من الهاتف أو مطبوعاً.`
       : `vielen Dank — Ihre Anmeldung zu „${title}" ist bestätigt. Bitte zeigen Sie diesen QR-Code am Eingang vor, auf dem Handy oder ausgedruckt.`;
+    // Wann und wo — unter dem QR-Code
+    const whenText = pass.when ? escapeHtml(pass.when) : '';
+    const venueText = pass.venue ? escapeHtml(pass.venue) : '';
+    const whereBlock =
+      whenText || venueText
+        ? `<div style="margin: 16px 0 0; padding: 12px 8px 0; border-top: 1px solid #e5e5e5; color: #111; line-height: 1.6;">
+              ${whenText ? `<p style="margin: 0; font-size: 17px; font-weight: bold;" dir="ltr">${whenText}</p>` : ''}
+              ${venueText ? `<p style="margin: 2px 0 0; font-size: 15px;" dir="ltr">${venueText}</p>` : ''}
+            </div>`
+        : '';
     const inv = pass.invitation === true;
     // Sondereinladungen in Violett, damit sie sich von Anmeldungen abheben
     const accent = inv ? '#6d28d9' : '#166534';
@@ -250,6 +260,7 @@ export async function sendFormConfirmation(
             <img src="cid:einlass-qr@sygs" width="240" height="240" alt="QR" style="display: block; margin: 0 auto;" />
             ${inv ? '' : `<div style="margin: 16px 0 0;">${numberBlock(refLabel)}</div>`}
             ${personsLine ? `<p style="margin: 16px 0 0; font-size: 16px; color: #333;">${personsLine}</p>` : ''}
+            ${whereBlock}
           </div>
           ${groupHint ? `<p style="line-height: 1.6;">${groupHint}</p>` : ''}
           <p style="color: #666; font-size: 14px; line-height: 1.6;">${hint}</p>
