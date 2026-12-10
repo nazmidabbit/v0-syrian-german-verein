@@ -33,6 +33,8 @@ export interface CardData {
   venue?: string
   /** Sondereinladung: eigene Farbe, "Einladungsnummer" ueber dem Code */
   invitation?: boolean
+  /** Fuer wie viele Personen der Code gilt — steht unter dem QR-Code */
+  persons?: number
 }
 
 function roundedRect(
@@ -86,7 +88,10 @@ export async function drawCard(canvas: HTMLCanvasElement, data: CardData) {
   const when = [data.eventDate, data.eventTime].filter(Boolean).join("  ·  ")
   const venue = (data.venue || "").trim()
   const barHeight = venue ? 170 : 60
-  const height = HEIGHT + barHeight - 60
+  // Personenzahl: eine eigene Zeile direkt unter dem QR-Code
+  const persons = data.persons && data.persons > 0 ? Math.floor(data.persons) : 0
+  const personsHeight = persons ? 70 : 0
+  const height = HEIGHT + barHeight - 60 + personsHeight
 
   canvas.width = WIDTH
   canvas.height = height
@@ -227,11 +232,22 @@ export async function drawCard(canvas: HTMLCanvasElement, data: CardData) {
   }
 
   // Fusszeile zwischen QR-Kasten (endet bei 1162) und Farbbalken (ab 1290)
+  if (persons) {
+    // Der arabische Teil ist eingekapselt (RLI … PDI), damit die Zahl
+    // dahinter nicht an die falsche Seite rutscht
+    const label = data.invitation ? "Eingeladene Personen" : "Angemeldete Personen"
+    const labelAr = data.invitation ? "عدد المدعوين" : "عدد الأشخاص"
+    const line = `${label}: ${persons}  ·  ⁧${labelAr}: ${persons}⁩`
+    ctx.fillStyle = accent
+    const size = fitText(ctx, line, WIDTH - 120, 40, 700)
+    ctx.font = `700 ${size}px Outfit, system-ui, sans-serif`
+    ctx.fillText(line, WIDTH / 2, 1228)
+  }
   ctx.fillStyle = MUTED
   ctx.font = "500 30px Outfit, system-ui, sans-serif"
-  ctx.fillText("Bitte am Eingang zeigen", WIDTH / 2, 1215)
+  ctx.fillText("Bitte am Eingang zeigen", WIDTH / 2, 1215 + personsHeight)
   ctx.direction = "rtl"
-  ctx.fillText("يرجى إبرازه عند المدخل", WIDTH / 2, 1260)
+  ctx.fillText("يرجى إبرازه عند المدخل", WIDTH / 2, 1260 + personsHeight)
   ctx.direction = "ltr"
 
   ctx.fillStyle = accentDark

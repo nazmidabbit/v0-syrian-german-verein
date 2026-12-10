@@ -508,6 +508,7 @@ export default function AdminParticipantsPage() {
     eventTime: where.time,
     venue: where.venue,
     invitation: Boolean(participantInvitation(p)),
+    persons: participantPersons(p, fields),
   })
 
   if (checking) {

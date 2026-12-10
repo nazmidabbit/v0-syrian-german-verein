@@ -71,7 +71,7 @@ export function ParticipantQrShare(props: Props) {
       alive = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.url, props.nr, props.name, props.nameAr, props.venue, props.eventTime, props.eventDate])
+  }, [props.url, props.nr, props.name, props.nameAr, props.venue, props.eventTime, props.eventDate, props.persons])
 
   useEffect(() => () => {
     if (preview) URL.revokeObjectURL(preview)
