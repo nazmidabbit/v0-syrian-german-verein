@@ -11,9 +11,15 @@ export const dynamic = 'force-dynamic';
 // Laeuft unter derselben Berechtigung wie die Teilnehmer-Seite — am Eingang
 // steht selten jemand, der Formulare bearbeiten darf.
 
+// Am Eingang einer Veranstaltung kommen mehrere Listen zusammen: die
+// Anmeldung, weitere Formulare (z. B. Ehrung) und verkaufte Tickets. Ein
+// gescannter QR-Code soll gefunden werden, egal welche davon gerade
+// ausgewaehlt ist — deshalb sucht der Scan in allen Formularen derselben
+// Veranstaltung. eventId statt formId: Aufruf aus der Ticket-Auswahl.
 const bodySchema = z
   .object({
-    formId: z.string().uuid(),
+    formId: z.string().uuid().optional(),
+    eventId: z.string().uuid().optional(),
     // QR-Inhalt, Nummer oder ID — die Aufloesung macht der Server
     code: z.string().min(1).max(300),
     // paid: Eintritt bar kassiert — bucht die Zahlung und laesst ein
@@ -21,7 +27,8 @@ const bodySchema = z
     // Nur bei "paid": so viele Personen sind tatsaechlich gekommen
     persons: z.number().int().min(1).max(MAX_PERSONS).optional(),
   })
-  .strict();
+  .strict()
+  .refine((body) => Boolean(body.formId || body.eventId));
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -67,7 +74,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Ungültige Anfrage.' }, { status: 400 });
     }
 
-    const { formId, code, action } = parsed.data;
+    const { code, action } = parsed.data;
     const kassiert = action === 'paid';
     const target = resolveCode(code);
     if (!target.id && !target.nr && !target.inv) {
@@ -75,35 +82,69 @@ export async function POST(request: Request) {
     }
 
     const supabase = getSupabase();
-    const query = supabase
-      .from('form_submissions')
-      .select('id, data, status, checked_in_at')
-      .eq('form_id', formId);
+    const COLUMNS = 'id, form_id, data, status, checked_in_at';
+    type Row = { id: string; form_id: string; data: unknown; status: string; checked_in_at: string | null };
 
-    let { data: found, error } = target.id
-      ? await query.eq('id', target.id).maybeSingle()
-      : target.inv
-        ? await query
-            .or(`data->>einladung_nr.eq.${target.inv},data->>einladung_nr_alt.eq.${target.inv}`)
-            .limit(1)
-            .maybeSingle()
-        : await query.eq('data->>teilnehmer_nr', target.nr).maybeSingle();
+    // Welche Formulare gehoeren zu diesem Eingang?
+    let eventId = parsed.data.eventId || '';
+    if (parsed.data.formId) {
+      const { data: own } = await supabase.from('forms').select('event_id').eq('id', parsed.data.formId).maybeSingle();
+      eventId = (own?.event_id as string | null) || '';
+    }
+    let eventForms: string[] = [];
+    if (eventId) {
+      const { data: siblings } = await supabase
+        .from('forms')
+        .select('id, form_submissions(count)')
+        .eq('event_id', eventId);
+      // Groesste Liste zuerst — dort wird eine getippte Nummer zuerst gesucht
+      eventForms = ((siblings || []) as unknown as Array<{ id: string; form_submissions: { count: number }[] }>)
+        .sort((a, b) => (b.form_submissions?.[0]?.count ?? 0) - (a.form_submissions?.[0]?.count ?? 0))
+        .map((f) => f.id);
+    }
+    // QR-Code (ID): alle Formulare der Veranstaltung. Getippte Nummer: nur
+    // das ausgewaehlte Formular, denn Nummern gibt es je Formular einmal.
+    const idForms = [...new Set([...(parsed.data.formId ? [parsed.data.formId] : []), ...eventForms])];
+    const nrForms = parsed.data.formId ? [parsed.data.formId] : eventForms;
+    if (idForms.length === 0) return NextResponse.json({ found: false, reason: 'unknown' });
 
-    // Bei einer Gruppe gilt jede Nummer des Blocks, nicht nur die erste
-    if (!found && !error && target.nr) {
-      const { data: groups, error: groupError } = await supabase
-        .from('form_submissions')
-        .select('id, data, status, checked_in_at')
-        .eq('form_id', formId)
-        .not('data->>teilnehmer_nr_bis', 'is', null)
-        .limit(5000);
-      error = groupError;
-      const nr = Number(target.nr);
-      found =
-        (groups || []).find((g) => {
-          const d = g.data as Record<string, unknown>;
-          return nr >= Number(d.teilnehmer_nr) && nr <= Number(d.teilnehmer_nr_bis);
-        }) || null;
+    let found: Row | null = null;
+    let error: { code?: string } | null = null;
+
+    if (target.id) {
+      const res = await supabase.from('form_submissions').select(COLUMNS).eq('id', target.id).in('form_id', idForms).maybeSingle();
+      found = res.data as Row | null;
+      error = res.error;
+    } else {
+      for (const fid of nrForms) {
+        const query = supabase.from('form_submissions').select(COLUMNS).eq('form_id', fid);
+        const res = target.inv
+          ? await query
+              .or(`data->>einladung_nr.eq.${target.inv},data->>einladung_nr_alt.eq.${target.inv}`)
+              .limit(1)
+              .maybeSingle()
+          : await query.eq('data->>teilnehmer_nr', target.nr).maybeSingle();
+        found = res.data as Row | null;
+        error = res.error;
+
+        // Bei einer Gruppe gilt jede Nummer des Blocks, nicht nur die erste
+        if (!found && !error && target.nr) {
+          const { data: groups, error: groupError } = await supabase
+            .from('form_submissions')
+            .select(COLUMNS)
+            .eq('form_id', fid)
+            .not('data->>teilnehmer_nr_bis', 'is', null)
+            .limit(5000);
+          error = groupError;
+          const nr = Number(target.nr);
+          found =
+            ((groups || []) as Row[]).find((g) => {
+              const d = g.data as Record<string, unknown>;
+              return nr >= Number(d.teilnehmer_nr) && nr <= Number(d.teilnehmer_nr_bis);
+            }) || null;
+        }
+        if (found || error) break;
+      }
     }
 
     if (error) {
@@ -113,6 +154,8 @@ export async function POST(request: Request) {
     // Unbekannter Code: die Person steht nicht auf der Liste
     if (!found) return NextResponse.json({ found: false, reason: 'unknown' });
 
+    // Ab hier zaehlt das Formular, zu dem die Anmeldung wirklich gehoert
+    const formId = found.form_id;
     let participant = found;
     const wasCheckedIn = Boolean(found.checked_in_at);
 
@@ -168,14 +211,14 @@ export async function POST(request: Request) {
         .from('form_submissions')
         .update(update)
         .eq('id', found.id)
-        .select('id, data, status, checked_in_at')
+        .select(COLUMNS)
         .single();
 
       if (updateError) {
         console.error('Einlass-Check-in:', updateError.code);
         return NextResponse.json({ error: 'Check-in fehlgeschlagen.' }, { status: 500 });
       }
-      participant = updated;
+      participant = updated as Row;
     }
 
     const { count: checkedIn } = await supabase
@@ -190,7 +233,8 @@ export async function POST(request: Request) {
       participant,
       payment:
         feeCents > 0 ? paymentInfo(feeCents, fields, (participant.data || {}) as Record<string, unknown>) : undefined,
-      checkedIn: checkedIn || 0,
+      // Der Zaehler gilt nur fuer die ausgewaehlte Liste
+      checkedIn: formId === parsed.data.formId ? checkedIn || 0 : undefined,
     });
   } catch {
     return NextResponse.json({ error: 'Serverfehler.' }, { status: 500 });

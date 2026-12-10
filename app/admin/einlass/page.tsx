@@ -45,6 +45,8 @@ interface FormOption {
   title: string
   submission_count: number
   checked_in?: number
+  /** Veranstaltung des Formulars — dort werden auch Tickets gesucht */
+  event_id?: string | null
 }
 
 const TICKETS = "tickets:"
@@ -341,16 +343,34 @@ export default function AdminEinlassPage() {
       busyRef.current = true
       setBusy(true)
       try {
-        const res = formId.startsWith(TICKETS)
+        // Am Eingang kommen Tickets und Anmeldungen durcheinander. Der Code
+        // selbst sagt, was er ist — die Auswahl oben entscheidet nur, wenn
+        // er es nicht tut (getippte Zahl).
+        const ticketMode = formId.startsWith(TICKETS)
+        const trimmed = code.trim()
+        const isRegistration = /[?&]c=/.test(trimmed) || /^E\s*-?\s*\d{1,6}$/i.test(trimmed) || action === "paid"
+        const isTicket = /[?&]t=/.test(trimmed) || /^T-?[A-Z0-9]{6}-?\d{2,4}$/i.test(trimmed)
+        const formEventId = forms.find((f) => f.id === formId)?.event_id || ""
+        const asTicket = isTicket ? ticketMode || Boolean(formEventId) : ticketMode && !isRegistration
+        const res = asTicket
           ? await fetch("/api/admin/tickets/checkin", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ eventId: formId.slice(TICKETS.length), code, action }),
+              body: JSON.stringify({
+                eventId: ticketMode ? formId.slice(TICKETS.length) : formEventId,
+                code,
+                action: action === "paid" ? "checkin" : action,
+              }),
             })
           : await fetch("/api/admin/participants/checkin", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ formId, code, action, ...(action === "paid" && persons ? { persons } : {}) }),
+              body: JSON.stringify({
+                ...(ticketMode ? { eventId: formId.slice(TICKETS.length) } : { formId }),
+                code,
+                action,
+                ...(action === "paid" && persons ? { persons } : {}),
+              }),
             })
         if (!res.ok) {
           setAccessError("Check-in fehlgeschlagen.")
@@ -406,7 +426,7 @@ export default function AdminEinlassPage() {
         setBusy(false)
       }
     },
-    [formId, signal, loadCounts],
+    [formId, forms, signal, loadCounts],
   )
 
   // Kamerabilder abtasten. jsQR arbeitet auf Pixeldaten, deshalb der Umweg
