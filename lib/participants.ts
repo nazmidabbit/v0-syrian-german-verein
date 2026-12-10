@@ -86,15 +86,16 @@ export function participantNumber(p: Participant): string {
 
 // Letzte Nummer, wenn die Anmeldung mehrere Personen umfasst
 export function participantNumberTo(p: Participant): string {
-  if (participantInvitation(p)) return ""
-  const value = p.data["teilnehmer_nr_bis"]
+  // Sondereinladung fuer mehrere Personen: eigener Block E-42 bis E-45,
+  // gezeigt als "E-42–45"
+  const value = p.data[participantInvitation(p) ? "einladung_nr_bis" : "teilnehmer_nr_bis"]
   return typeof value === "string" ? value.trim() : ""
 }
 
 // Wie viele Personen mit dieser Anmeldung kommen: der reservierte
 // Nummernblock, sonst die Angabe im Personen-Feld des Formulars
 export function participantPersons(p: Participant, fields: ParticipantField[] = []): number {
-  const von = Number(participantNumber(p))
+  const von = Number(participantNumber(p).replace(/^E-/, ""))
   const bis = Number(participantNumberTo(p))
   if (von && bis > von) return bis - von + 1
   return personsOf(fields, p.data)

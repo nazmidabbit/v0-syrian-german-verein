@@ -498,7 +498,11 @@ export default function AdminParticipantsPage() {
   // Angaben fuer den Ausweis — in der Liste und in der Detailansicht dieselben
   const cardOf = (p: Participant): CardData => ({
     url: checkInUrl(p.id),
-    nr: participantNumber(p),
+    // Sondereinladung fuer mehrere Personen: der ganze Block, "E-42–45"
+    nr:
+      participantInvitation(p) && participantNumberTo(p)
+        ? `${participantNumber(p)}–${participantNumberTo(p)}`
+        : participantNumber(p),
     name: participantName(fields, p),
     nameAr: participantNameAr(p),
     meta: [fieldValue(p, "sportart"), fieldValue(p, "ehrung_ar")],

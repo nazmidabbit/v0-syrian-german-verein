@@ -60,11 +60,17 @@ export default async function RegistrationPassPage({
   const text = (key: string) => (typeof data[key] === "string" ? (data[key] as string).trim() : "")
   // Sondereinladung des Vereins: eigene Nummer, eigene Farbe
   const invitation = text("einladung_nr")
-  const nr = invitation ? `E-${invitation}` : text("teilnehmer_nr")
+  const invitationBis = invitation ? text("einladung_nr_bis") : ""
+  // Sondereinladung fuer mehrere Personen: der ganze Block, "E-42–45"
+  const nr = invitation ? `E-${invitation}${invitationBis ? `–${invitationBis}` : ""}` : text("teilnehmer_nr")
   const nrBis = invitation ? "" : text("teilnehmer_nr_bis")
   // Personenzahl: der reservierte Nummernblock, sonst die Angabe im Formular.
   // Gezeigt wird sie immer, wenn das Formular danach fragt — auch die "1".
-  const persons = nrBis ? Number(nrBis) - Number(nr) + 1 : personsOf(fields, data)
+  const persons = nrBis
+    ? Number(nrBis) - Number(nr) + 1
+    : invitationBis
+      ? Number(invitationBis) - Number(invitation) + 1
+      : personsOf(fields, data)
   const showPersons = persons > 1 || Boolean(personsField(fields))
   const name = [text("first_name"), text("last_name")].filter(Boolean).join(" ")
   const confirmed = submission.status === "confirmed" && Boolean(nr)

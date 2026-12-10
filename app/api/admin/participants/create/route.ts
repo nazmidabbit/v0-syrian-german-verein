@@ -30,24 +30,46 @@ const bodySchema = z
   })
   .strict();
 
-// Naechste Einladungsnummer des Formulars. Die Reihe ist getrennt von den
-// Teilnehmernummern der Online-Anmeldung: E-1, E-2, …
-async function naechsteEinladungsnummer(formId: string): Promise<number> {
+// Einladungsnummern des Formulars. Die Reihe ist getrennt von den
+// Teilnehmernummern der Online-Anmeldung: E-1, E-2, … Eine Einladung fuer
+// mehrere Personen belegt einen Block (E-42 bis E-45), wie bei den Tickets.
+type Block = { id: string; von: number; bis: number };
+
+async function einladungsBloecke(formId: string): Promise<{ bloecke: Block[]; hoechste: number }> {
   const { data } = await getSupabase()
     .from('form_submissions')
-    .select('nr:data->>einladung_nr, alt:data->>einladung_nr_alt')
+    .select('id, nr:data->>einladung_nr, bis:data->>einladung_nr_bis, alt:data->>einladung_nr_alt')
     .eq('form_id', formId)
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
     .limit(5000);
   let hoechste = 0;
+  const bloecke: Block[] = [];
   // einladung_nr_alt: frueher als Einladung gefuehrt, inzwischen normaler
   // Teilnehmer — die Nummer wird trotzdem nicht neu vergeben
-  for (const zeile of (data || []) as Array<{ nr: string | null; alt: string | null }>) {
-    for (const wert of [zeile.nr, zeile.alt]) {
+  for (const zeile of (data || []) as Array<{ id: string; nr: string | null; bis: string | null; alt: string | null }>) {
+    for (const wert of [zeile.nr, zeile.bis, zeile.alt]) {
       const nr = Number(wert);
       if (wert && Number.isFinite(nr) && nr > hoechste) hoechste = nr;
     }
+    const von = Number(zeile.nr);
+    if (zeile.nr && Number.isFinite(von)) {
+      const bis = Number(zeile.bis);
+      bloecke.push({ id: zeile.id, von, bis: zeile.bis && bis > von ? bis : von });
+    }
   }
-  return hoechste + 1;
+  return { bloecke, hoechste };
+}
+
+function mitEinladung(
+  data: Record<string, string | boolean>,
+  von: number,
+  persons: number,
+): Record<string, string | boolean> {
+  const next: Record<string, string | boolean> = { ...data, einladung_nr: String(von) };
+  if (persons > 1) next.einladung_nr_bis = String(von + persons - 1);
+  else delete next.einladung_nr_bis;
+  return next;
 }
 
 export async function POST(request: Request) {
@@ -92,14 +114,13 @@ export async function POST(request: Request) {
     if (countKey) data[countKey] = String(input.persons);
     if (input.free) data[FREE] = 'ja';
 
-    // Sondereinladung (Eintritt frei): eine Einladungsnummer je Einladung,
-    // egal wie viele Personen mitkommen. Sonst: normale Teilnehmernummern,
-    // ein zusammenhaengender Block je Person.
+    // Sondereinladung (Eintritt frei): Einladungsnummern E-…, sonst normale
+    // Teilnehmernummern — beide Male eine Nummer je Person, als Block.
     let einladungNr = 0;
     let ersteNr = 0;
     if (input.free) {
-      einladungNr = await naechsteEinladungsnummer(form.id);
-      data = { ...data, einladung_nr: String(einladungNr) };
+      einladungNr = (await einladungsBloecke(form.id)).hoechste + 1;
+      data = mitEinladung(data, einladungNr, input.persons);
     } else {
       ersteNr = naechsteNummer(await vergebeneNummern(form.id), true);
       if (!ersteNr) return NextResponse.json({ error: 'Anlegen fehlgeschlagen.' }, { status: 500 });
@@ -130,16 +151,14 @@ export async function POST(request: Request) {
       ersteNr = await nummernEindeutigMachen(form.id, inserted.id, ersteNr, input.persons, data);
     }
     for (let versuch = 0; versuch < 3 && input.free; versuch++) {
-      const { data: same } = await supabase
-        .from('form_submissions')
-        .select('id')
-        .eq('form_id', form.id)
-        .eq('data->>einladung_nr', String(einladungNr))
-        .order('created_at', { ascending: true })
-        .order('id', { ascending: true });
-      if (!same || same.length < 2 || same[0].id === inserted.id) break;
-      einladungNr = await naechsteEinladungsnummer(form.id);
-      data = { ...data, einladung_nr: String(einladungNr) };
+      const { bloecke, hoechste } = await einladungsBloecke(form.id);
+      const eigenerPlatz = bloecke.findIndex((b) => b.id === inserted.id);
+      const bis = einladungNr + input.persons - 1;
+      // Nur wer frueher angelegt wurde und sich ueberschneidet, hat Vorrang
+      const belegt = bloecke.some((b, i) => i < eigenerPlatz && b.von <= bis && b.bis >= einladungNr);
+      if (!belegt) break;
+      einladungNr = hoechste + 1;
+      data = mitEinladung(data, einladungNr, input.persons);
       await supabase.from('form_submissions').update({ data }).eq('id', inserted.id);
     }
 
@@ -160,7 +179,11 @@ export async function POST(request: Request) {
         await sendFormConfirmation(email, input.firstName, form.title, 'de', false, {
           qrUrl: `${siteBase}/admin/einlass?c=${inserted.id}`,
           ...(input.free
-            ? { nr: `E-${einladungNr}`, invitation: true }
+            ? {
+                nr: `E-${einladungNr}`,
+                nrBis: input.persons > 1 ? String(einladungNr + input.persons - 1) : '',
+                invitation: true,
+              }
             : { nr: String(ersteNr), nrBis: input.persons > 1 ? String(ersteNr + input.persons - 1) : '' }),
           persons: input.persons,
           pageUrl: `${siteBase}/anmeldung/${inserted.id}?k=${passKey(inserted.id)}`,

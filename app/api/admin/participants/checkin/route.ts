@@ -143,6 +143,22 @@ export async function POST(request: Request) {
               return nr >= Number(d.teilnehmer_nr) && nr <= Number(d.teilnehmer_nr_bis);
             }) || null;
         }
+        // Ebenso bei einer Sondereinladung fuer mehrere Personen (E-42 bis E-45)
+        if (!found && !error && target.inv) {
+          const { data: groups, error: groupError } = await supabase
+            .from('form_submissions')
+            .select(COLUMNS)
+            .eq('form_id', fid)
+            .not('data->>einladung_nr_bis', 'is', null)
+            .limit(5000);
+          error = groupError;
+          const nr = Number(target.inv);
+          found =
+            ((groups || []) as Row[]).find((g) => {
+              const d = g.data as Record<string, unknown>;
+              return nr >= Number(d.einladung_nr) && nr <= Number(d.einladung_nr_bis);
+            }) || null;
+        }
         if (found || error) break;
       }
     }
