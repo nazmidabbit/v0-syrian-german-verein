@@ -83,7 +83,10 @@ export async function POST(request: Request) {
     let { data: found, error } = target.id
       ? await query.eq('id', target.id).maybeSingle()
       : target.inv
-        ? await query.eq('data->>einladung_nr', target.inv).maybeSingle()
+        ? await query
+            .or(`data->>einladung_nr.eq.${target.inv},data->>einladung_nr_alt.eq.${target.inv}`)
+            .limit(1)
+            .maybeSingle()
         : await query.eq('data->>teilnehmer_nr', target.nr).maybeSingle();
 
     // Bei einer Gruppe gilt jede Nummer des Blocks, nicht nur die erste

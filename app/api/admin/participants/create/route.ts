@@ -6,12 +6,15 @@ import { MAX_PERSONS, personsField } from '@/lib/forms';
 import { FREE } from '@/lib/entry-fee';
 import { passKey } from '@/lib/form-token';
 import { SITE_URL } from '@/lib/site';
+import { vergebeneNummern, naechsteNummer, mitNummern, nummernEindeutigMachen } from '@/lib/teilnehmer-nummern';
 
 export const dynamic = 'force-dynamic';
 
 // Teilnehmer von Hand anlegen — fuer Gaeste, die sich nicht online anmelden
-// (Ehrengaeste, Helfer, Anmeldung am Telefon). Sie bekommen Nummer und
-// QR-Code wie alle anderen; auf Wunsch sind sie vom Eintritt befreit.
+// (Ehrengaeste, Helfer, Anmeldung am Telefon).
+// Mit "Eintritt frei" ist es eine Sondereinladung: eigene Einladungsnummer
+// (E-1, E-2, …) und eigene Farbe. Ohne den Haken ist es ein normaler
+// Teilnehmer mit normaler Teilnehmernummer, der am Eingang Eintritt zahlt.
 // Hoechstzahl und Anmeldeschluss gelten hier bewusst nicht: der Verein
 // entscheidet selbst, wen er zusaetzlich einlaedt.
 
@@ -32,14 +35,17 @@ const bodySchema = z
 async function naechsteEinladungsnummer(formId: string): Promise<number> {
   const { data } = await getSupabase()
     .from('form_submissions')
-    .select('nr:data->>einladung_nr')
+    .select('nr:data->>einladung_nr, alt:data->>einladung_nr_alt')
     .eq('form_id', formId)
-    .not('data->>einladung_nr', 'is', null)
     .limit(5000);
   let hoechste = 0;
-  for (const zeile of (data || []) as Array<{ nr: string | null }>) {
-    const nr = Number(zeile.nr);
-    if (Number.isFinite(nr) && nr > hoechste) hoechste = nr;
+  // einladung_nr_alt: frueher als Einladung gefuehrt, inzwischen normaler
+  // Teilnehmer — die Nummer wird trotzdem nicht neu vergeben
+  for (const zeile of (data || []) as Array<{ nr: string | null; alt: string | null }>) {
+    for (const wert of [zeile.nr, zeile.alt]) {
+      const nr = Number(wert);
+      if (wert && Number.isFinite(nr) && nr > hoechste) hoechste = nr;
+    }
   }
   return hoechste + 1;
 }
@@ -86,9 +92,19 @@ export async function POST(request: Request) {
     if (countKey) data[countKey] = String(input.persons);
     if (input.free) data[FREE] = 'ja';
 
-    // Eine Einladungsnummer je Einladung, egal wie viele Personen mitkommen
-    let einladungNr = await naechsteEinladungsnummer(form.id);
-    data = { ...data, einladung_nr: String(einladungNr) };
+    // Sondereinladung (Eintritt frei): eine Einladungsnummer je Einladung,
+    // egal wie viele Personen mitkommen. Sonst: normale Teilnehmernummern,
+    // ein zusammenhaengender Block je Person.
+    let einladungNr = 0;
+    let ersteNr = 0;
+    if (input.free) {
+      einladungNr = await naechsteEinladungsnummer(form.id);
+      data = { ...data, einladung_nr: String(einladungNr) };
+    } else {
+      ersteNr = naechsteNummer(await vergebeneNummern(form.id), true);
+      if (!ersteNr) return NextResponse.json({ error: 'Anlegen fehlgeschlagen.' }, { status: 500 });
+      data = mitNummern(data, ersteNr, input.persons);
+    }
 
     const { data: inserted, error } = await supabase
       .from('form_submissions')
@@ -110,7 +126,10 @@ export async function POST(request: Request) {
 
     // Legen zwei Admins gleichzeitig an, behaelt die fruehere Einladung die
     // Nummer und die spaetere bekommt die naechste
-    for (let versuch = 0; versuch < 3; versuch++) {
+    if (ersteNr) {
+      ersteNr = await nummernEindeutigMachen(form.id, inserted.id, ersteNr, input.persons, data);
+    }
+    for (let versuch = 0; versuch < 3 && input.free; versuch++) {
       const { data: same } = await supabase
         .from('form_submissions')
         .select('id')
@@ -140,8 +159,9 @@ export async function POST(request: Request) {
         const where = await getEventWhere(form.id);
         await sendFormConfirmation(email, input.firstName, form.title, 'de', false, {
           qrUrl: `${siteBase}/admin/einlass?c=${inserted.id}`,
-          nr: `E-${einladungNr}`,
-          invitation: true,
+          ...(input.free
+            ? { nr: `E-${einladungNr}`, invitation: true }
+            : { nr: String(ersteNr), nrBis: input.persons > 1 ? String(ersteNr + input.persons - 1) : '' }),
           persons: input.persons,
           pageUrl: `${siteBase}/anmeldung/${inserted.id}?k=${passKey(inserted.id)}`,
           when: whenLine(where),

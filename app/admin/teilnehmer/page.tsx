@@ -1072,7 +1072,7 @@ export default function AdminParticipantsPage() {
             <div>
               <h2 className="text-xl font-bold text-foreground">Teilnehmer anlegen</h2>
               <p className="text-sm text-muted-foreground mt-1">
-                Für Gäste ohne Online-Anmeldung. Sie bekommen eine Nummer und einen QR-Code wie alle anderen.
+                Für Gäste ohne Online-Anmeldung. Sie bekommen eine Nummer und einen QR-Code.
               </p>
             </div>
 
@@ -1118,9 +1118,12 @@ export default function AdminParticipantsPage() {
                 onChange={(e) => setAddForm((f) => ({ ...f, free: e.target.checked }))}
               />
               <span className="text-sm">
-                <span className="font-medium text-foreground">Eintritt frei</span>
+                <span className="font-medium text-foreground">Sondereinladung – Eintritt frei</span>
                 <span className="block text-muted-foreground">
-                  Am Eingang wird nichts kassiert. Ohne Haken gilt der normale Eintritt.
+                  Violette Karte mit Einladungsnummer (E-…), am Eingang wird nichts kassiert.
+                </span>
+                <span className="block text-muted-foreground mt-1">
+                  Ohne Haken: normaler Teilnehmer mit grüner Karte, normaler Nummer und Eintritt am Eingang.
                 </span>
               </span>
             </label>
