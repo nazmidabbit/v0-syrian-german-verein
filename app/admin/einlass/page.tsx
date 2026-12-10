@@ -50,6 +50,8 @@ interface FormOption {
 }
 
 const TICKETS = "tickets:"
+// Seitenspeicher: Kamera war zuletzt an ("1") oder von Hand ausgeschaltet ("0")
+const CAMERA_ON = "einlass:kamera"
 
 type Outcome = "checkedIn" | "already" | "cancelled" | "unknown" | "unreadable" | "undone" | "payment"
 
@@ -475,9 +477,15 @@ export default function AdminEinlassPage() {
       }
       setScanning(true)
       frameRef.current = requestAnimationFrame(scanFrame)
+      // Merken: beim naechsten Oeffnen der Seite startet die Kamera von selbst
+      try {
+        localStorage.setItem(CAMERA_ON, "1")
+      } catch {
+        // ohne Seitenspeicher bleibt es beim Knopf
+      }
     } catch {
       setCameraError(
-        "Kamera nicht verfügbar. Der Zugriff muss erlaubt sein und die Seite über https laufen.",
+        "Kamera nicht verfügbar. Bitte den Kamera-Zugriff für www.sygs.de in den Einstellungen des Browsers dauerhaft erlauben.",
       )
     }
   }, [scanFrame])
@@ -491,6 +499,41 @@ export default function AdminEinlassPage() {
   }, [])
 
   useEffect(() => stopCamera, [stopCamera])
+
+  // "Kamera aus" von Hand: dann auch nicht mehr von selbst starten
+  const turnCameraOff = useCallback(() => {
+    try {
+      localStorage.setItem(CAMERA_ON, "0")
+    } catch {
+      // nichts zu merken
+    }
+    stopCamera()
+  }, [stopCamera])
+
+  // War die Kamera beim letzten Mal an und hat der Browser den Zugriff
+  // dauerhaft erlaubt, startet sie von selbst — ohne Knopf und ohne Frage.
+  // Steht die Erlaubnis noch aus, bleibt es beim Knopf: Eine Frage des
+  // Browsers soll nie ungefragt aufgehen.
+  const autoStarted = useRef(false)
+  useEffect(() => {
+    if (!formId || autoStarted.current) return
+    autoStarted.current = true
+    let wanted = false
+    try {
+      wanted = localStorage.getItem(CAMERA_ON) === "1"
+    } catch {
+      wanted = false
+    }
+    if (!wanted || !navigator.permissions?.query) return
+    navigator.permissions
+      .query({ name: "camera" as PermissionName })
+      .then((status) => {
+        if (status.state === "granted") startCamera()
+      })
+      .catch(() => {
+        // Browser kennt die Abfrage nicht — dann bleibt es beim Knopf
+      })
+  }, [formId, startCamera])
 
   // Wer den QR-Code mit der Handykamera scannt, landet mit ?c=… (Ausweis)
   // oder ?t=… (gekauftes Ticket) hier
@@ -897,7 +940,7 @@ export default function AdminEinlassPage() {
 
             <div className="p-4 space-y-3">
               {scanning ? (
-                <Button variant="outline" className="w-full h-12 gap-2" onClick={stopCamera}>
+                <Button variant="outline" className="w-full h-12 gap-2" onClick={turnCameraOff}>
                   <CameraOff className="h-4 w-4" />
                   Kamera aus
                 </Button>
