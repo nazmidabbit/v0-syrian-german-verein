@@ -11,6 +11,7 @@ import {
   CalendarX,
   CheckCheck,
   ChevronLeft,
+  Download,
   ChevronRight,
   Loader2,
   LogIn,
@@ -515,6 +516,35 @@ export default function AdminParticipantsPage() {
     persons: participantPersons(p, fields),
   })
 
+  // Namensliste mit Nummern als CSV — genau das, was gerade gefiltert und
+  // sortiert zu sehen ist. Mit BOM, damit Excel Umlaute und Arabisch liest.
+  const exportCsv = () => {
+    // Namen kommen aus dem oeffentlichen Formular: was wie eine Formel
+    // beginnt, darf Excel nicht ausfuehren
+    const cell = (value: string) =>
+      '"' + (/^[=+\-@\t\r]/.test(value) ? "'" + value : value).replace(/"/g, '""') + '"'
+    const header = ["Nr.", "Name", "Name (arabisch)", "Personen", "Status", "Eingecheckt"]
+    const rows = visible.map((p) => {
+      const nr = participantNumber(p)
+      const nrTo = participantNumberTo(p)
+      return [
+        nr && nrTo ? `${nr}–${nrTo}` : nr,
+        participantName(fields, p),
+        participantNameAr(p),
+        String(participantPersons(p, fields)),
+        SUBMISSION_STATUS_LABELS[p.status],
+        p.checked_in_at ? "Ja" : "",
+      ]
+    })
+    const csv = [header, ...rows].map((row) => row.map(cell).join(";")).join("\r\n")
+    const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }))
+    const link = document.createElement("a")
+    link.href = url
+    link.download = `teilnehmer-${new Date().toISOString().slice(0, 10)}.csv`
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+
   if (checking) {
     return (
       <div className="min-h-screen flex flex-col">
@@ -794,6 +824,17 @@ export default function AdminParticipantsPage() {
                       </button>
                     ))}
                   </div>
+
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={exportCsv}
+                    disabled={visible.length === 0}
+                    className="gap-2 h-9"
+                  >
+                    <Download className="h-4 w-4" />
+                    Liste exportieren
+                  </Button>
 
                   <ParticipantBulkShare
                     entries={visible.map((p) => ({ id: p.id, card: cardOf(p) }))}
