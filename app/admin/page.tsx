@@ -111,7 +111,7 @@ const adminLinks: AdminLink[] = [
   },
   {
     title: "Datensicherung",
-    description: "Alle Daten der Seite als ZIP-Datei herunterladen",
+    description: "Alle Daten als ZIP-Datei herunterladen und zurückspielen",
     href: "/admin/sicherung",
     icon: DatabaseBackup,
     page: "sicherung",

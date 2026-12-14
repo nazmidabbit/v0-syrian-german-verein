@@ -11,6 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { ArrowLeft, DatabaseBackup, Download, Loader2, Shield, TriangleAlert } from "lucide-react"
 import { ZipStore } from "@/lib/zip-store"
 import type { BackupData } from "@/lib/backup"
+import { BackupRestore } from "@/components/backup-restore"
 
 const formatBytes = (bytes: number) =>
   bytes > 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(bytes / 1024)} KB`
@@ -178,7 +179,7 @@ export default function AdminBackupPage() {
           <div className="max-w-4xl mx-auto text-center">
             <h1 className="text-4xl md:text-5xl font-bold text-foreground mb-4">Datensicherung</h1>
             <p className="text-xl text-muted-foreground">
-              Alle Daten der Seite als ZIP-Datei herunterladen
+              Alle Daten der Seite als ZIP-Datei herunterladen und bei Bedarf zurückspielen
             </p>
           </div>
         </section>
@@ -255,6 +256,8 @@ export default function AdminBackupPage() {
               </div>
             </form>
 
+            <BackupRestore />
+
             <div className="border border-orange-200 bg-orange-50 text-orange-900 p-4 rounded-xl text-sm flex gap-3">
               <TriangleAlert className="h-5 w-5 shrink-0 mt-0.5" />
               <div className="space-y-2">
@@ -268,9 +271,9 @@ export default function AdminBackupPage() {
                   Kopie außerhalb Ihres Geräts.
                 </p>
                 <p>
-                  <strong>Zurückspielen:</strong> ZIP entpacken und am Rechner{" "}
-                  <code dir="ltr">npm run restore -- &lt;Ordner&gt;</code> ausführen (siehe README,
-                  Abschnitt „Datensicherung“).
+                  <strong>Nach einem Angriff:</strong> Zuerst die Zugänge tauschen (Supabase-Schlüssel,{" "}
+                  <span dir="ltr">JWT_SECRET</span>, Passwörter der Admins), erst dann zurückspielen. Was nach der
+                  Sicherung neu dazukam, wird beim Zurückspielen nicht gelöscht.
                 </p>
               </div>
             </div>

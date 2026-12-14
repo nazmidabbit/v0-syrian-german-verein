@@ -30,7 +30,7 @@ export interface BackupData {
 
 // Alle Tabellen samt Primaerschluessel aus der Schnittstellen-Beschreibung von
 // Supabase — spaeter angelegte Tabellen kommen so von selbst dazu.
-async function listTables(): Promise<TableInfo[]> {
+export async function listTables(): Promise<TableInfo[]> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
   const res = await fetch(`${url}/rest/v1/`, {
@@ -68,7 +68,7 @@ async function readAll(supabase: SupabaseClient, table: TableInfo): Promise<unkn
   }
 }
 
-async function listFiles(
+export async function listFiles(
   supabase: SupabaseClient,
   bucket: string,
   folder = '',

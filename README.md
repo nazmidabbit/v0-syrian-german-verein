@@ -82,7 +82,8 @@ einzelne Tabellen. Was nach der Sicherung dazukam, wird nicht gelöscht.
 
 Ohne Rechner mit Projektordner: Administratoren laden dieselbe Sicherung im
 Admin-Bereich unter **Datensicherung** (`/admin/sicherung`) als ZIP-Datei
-herunter. Zum Zurückspielen die ZIP entpacken und den entpackten Ordner an
+herunter und spielen sie dort auch wieder zurück („Sicherung zurückspielen“:
+erst Prüfen, dann Bestätigen). Alternativ die ZIP entpacken und den Ordner an
 `npm run restore` übergeben.
 
 - `exports/` enthält personenbezogene Daten und die Passwort-Hashes — nicht ins
