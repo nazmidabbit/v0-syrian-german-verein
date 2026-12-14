@@ -119,7 +119,7 @@ async function restoreDatabase(supabase, dir, { apply, overwrite, only }) {
 async function restoreFiles(supabase, dir, { apply, overwrite }) {
   const file = path.join(dir, 'dateien.json');
   if (!fs.existsSync(file)) {
-    console.log('Dateien: diese Sicherung enthaelt keine Dateiliste (mit --ohne-dateien erstellt).');
+    console.log('Dateien: diese Sicherung enthaelt keine Dateien (ohne Dateien erstellt).');
     return true;
   }
   const backup = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -157,7 +157,10 @@ async function restoreFiles(supabase, dir, { apply, overwrite }) {
 
   let failed = 0;
   for (const f of toWrite) {
-    const source = localFile(f);
+    // Eine entpackte ZIP-Sicherung aus /admin/sicherung bringt ihre Dateien im
+    // eigenen Unterordner mit; sonst liegen sie gemeinsam in exports/dateien.
+    const bundled = localFile(f, path.join(dir, 'dateien'));
+    const source = fs.existsSync(bundled) ? bundled : localFile(f);
     if (!fs.existsSync(source)) {
       console.log(`  ! lokale Kopie fehlt: ${f.bucket}/${f.path}`);
       failed += 1;

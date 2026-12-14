@@ -754,6 +754,23 @@ export const translations = {
       login: "Anmelden",
     },
 
+    // Passwort vergessen
+    forgot: {
+      link: "Passwort vergessen?",
+      requestTitle: "Passwort vergessen",
+      requestText: "Geben Sie Ihre E-Mail-Adresse ein. Wir schicken Ihnen einen Link, mit dem Sie ein neues Passwort festlegen.",
+      email: "E-Mail",
+      requestSubmit: "Link senden",
+      requestSending: "Wird gesendet...",
+      requestDone: "Falls es zu dieser Adresse ein Konto gibt, haben wir einen Link geschickt. Er ist 30 Minuten gültig. Bitte prüfen Sie auch den Spam-Ordner.",
+      resetTitle: "Neues Passwort festlegen",
+      resetDone: "Ihr Passwort wurde geändert. Sie können sich jetzt anmelden.",
+      invalidLink: "Der Link ist ungültig oder abgelaufen. Bitte fordern Sie einen neuen an.",
+      newLink: "Neuen Link anfordern",
+      toLogin: "Zur Anmeldung",
+      invalidEmail: "Bitte geben Sie eine gültige E-Mail-Adresse ein.",
+    },
+
     // App-Installation (PWA)
     pwa: {
       installTitle: "App installieren",
@@ -1521,6 +1538,23 @@ export const translations = {
       connectionError: "خطأ في الاتصال.",
       loginRequired: "يرجى تسجيل الدخول لتغيير كلمة المرور.",
       login: "تسجيل الدخول",
+    },
+
+    // Passwort vergessen
+    forgot: {
+      link: "نسيت كلمة المرور؟",
+      requestTitle: "نسيت كلمة المرور",
+      requestText: "أدخل بريدك الإلكتروني وسنرسل لك رابطاً لتعيين كلمة مرور جديدة.",
+      email: "البريد الإلكتروني",
+      requestSubmit: "إرسال الرابط",
+      requestSending: "جاري الإرسال...",
+      requestDone: "إذا كان هناك حساب بهذا العنوان فقد أرسلنا رابطاً إليه. الرابط صالح لمدة 30 دقيقة. يرجى التحقق من مجلد الرسائل غير المرغوب فيها أيضاً.",
+      resetTitle: "تعيين كلمة مرور جديدة",
+      resetDone: "تم تغيير كلمة المرور. يمكنك تسجيل الدخول الآن.",
+      invalidLink: "الرابط غير صالح أو منتهي الصلاحية. يرجى طلب رابط جديد.",
+      newLink: "طلب رابط جديد",
+      toLogin: "إلى تسجيل الدخول",
+      invalidEmail: "يرجى إدخال بريد إلكتروني صحيح.",
     },
 
     // App-Installation (PWA)

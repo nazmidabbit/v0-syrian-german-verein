@@ -60,6 +60,46 @@ export async function sendVerificationEmail(email: string, token: string) {
   });
 }
 
+// Link zum Zuruecksetzen des Passworts ("Passwort vergessen"). Zweisprachig,
+// weil an dieser Stelle nicht bekannt ist, welche Sprache die Person nutzt.
+export async function sendPasswordResetEmail(email: string, token: string) {
+  // Der Schluessel steht hinter dem #: so landet er nicht in Server-Protokollen
+  const resetUrl = `${process.env.NEXT_PUBLIC_BASE_URL}/passwort-vergessen#token=${token}`;
+  const button = (label: string) => `
+        <p style="margin: 24px 0;">
+          <a href="${resetUrl}" style="background-color: #166534; color: white; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold;">${label}</a>
+        </p>`;
+  await getTransporter().sendMail({
+    from: `"${ABSENDER}" <${process.env.MAIL_FROM || process.env.SMTP_USER}>`,
+    to: email,
+    subject: 'Passwort zurücksetzen / إعادة تعيين كلمة المرور - SYGS',
+    text:
+      `Sie haben angefordert, Ihr Passwort bei sygs.de zurückzusetzen. Öffnen Sie diesen Link (30 Minuten gültig):\n${resetUrl}\n\n` +
+      `Wenn Sie das nicht waren, können Sie diese E-Mail ignorieren — Ihr Passwort bleibt unverändert.\n\n` +
+      `لقد طلبت إعادة تعيين كلمة المرور الخاصة بك في sygs.de. افتح الرابط أعلاه (صالح لمدة 30 دقيقة). إذا لم تطلب ذلك، يمكنك تجاهل هذه الرسالة.`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+        <div dir="ltr">
+          <h2 style="color: #333;">Passwort zurücksetzen</h2>
+          <p>Sie haben angefordert, Ihr Passwort bei sygs.de zurückzusetzen. Der Link ist 30 Minuten gültig und funktioniert nur einmal.</p>
+          ${button('Neues Passwort festlegen')}
+          <p style="color: #666; font-size: 14px;">Wenn Sie das nicht waren, können Sie diese E-Mail ignorieren — Ihr Passwort bleibt unverändert.</p>
+        </div>
+        <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;" />
+        <div dir="rtl">
+          <h2 style="color: #333;">إعادة تعيين كلمة المرور</h2>
+          <p>لقد طلبت إعادة تعيين كلمة المرور الخاصة بك في sygs.de. الرابط صالح لمدة 30 دقيقة ويعمل مرة واحدة فقط.</p>
+          ${button('تعيين كلمة مرور جديدة')}
+          <p style="color: #666; font-size: 14px;">إذا لم تطلب ذلك، يمكنك تجاهل هذه الرسالة — ستبقى كلمة المرور كما هي.</p>
+        </div>
+        <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;" />
+        <p style="color: #666; font-size: 13px;">Link: <a href="${resetUrl}" style="color: #166534; word-break: break-all;" dir="ltr">${resetUrl}</a></p>
+        <p style="color: #999; font-size: 12px;">${ABSENDER} - sygs.de</p>
+      </div>
+    `,
+  });
+}
+
 export interface MembershipMailData {
   firstName: string;
   lastName: string;

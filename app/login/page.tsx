@@ -6,6 +6,7 @@ import { Footer } from "@/components/footer"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Loader2 } from "lucide-react"
+import { useLanguage } from "@/components/language-provider"
 
 export default function LoginPage() {
   const [email, setEmail] = useState("")
@@ -13,6 +14,7 @@ export default function LoginPage() {
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
   const router = useRouter()
+  const { t } = useLanguage()
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -77,6 +79,9 @@ export default function LoginPage() {
             </Button>
             {error && <div className="text-red-500 mt-2 text-center">{error}</div>}
           </form>
+          <div className="mt-4 text-center">
+            <a href="/passwort-vergessen" className="text-sm text-primary underline">{t.forgot.link}</a>
+          </div>
           <div className="mt-6 text-center">
             Noch kein Konto? <a href="/register" className="text-primary underline">Registrieren</a>
           </div>

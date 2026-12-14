@@ -17,7 +17,7 @@ Live: **https://sygs.de** · Hosting: Vercel · Datenbank und Dateien: Supabase
 | Wahlen | Abstimmung für freigeschaltete Mitglieder | Wahlen und Kandidaten anlegen, auswerten |
 | Aufgaben | eigene Aufgaben (angemeldet) | zuweisen, Fristen, E-Mail-Erinnerungen |
 | Mailbox | — | Postfach info@sygs.de lesen, antworten, weiterleiten |
-| Benutzer | Registrierung, E-Mail-Bestätigung, eigenes Passwort ändern (`/konto`) | freischalten, Rollen und Berechtigungen |
+| Benutzer | Registrierung, E-Mail-Bestätigung, eigenes Passwort ändern (`/konto`), Passwort vergessen per E-Mail-Link | freischalten, Rollen und Berechtigungen |
 | Sonstiges | Galerie, Spenden, Vorstand, Satzung, FAQ, Projekte, Kontakt, Impressum, Datenschutz | Büros (Stammdaten), Bilder |
 
 Anleitungen für den Verein liegen unter `docs/` (App-Installation, Einlass mit QR-Code).
@@ -79,6 +79,11 @@ selbst dazu. Das Skript liest nur.
 Dateien). Mit `--ueberschreiben` werden auch vorhandene Zeilen und geänderte
 Dateien auf den Stand der Sicherung zurückgesetzt; mit `--tabellen=a,b` nur
 einzelne Tabellen. Was nach der Sicherung dazukam, wird nicht gelöscht.
+
+Ohne Rechner mit Projektordner: Administratoren laden dieselbe Sicherung im
+Admin-Bereich unter **Datensicherung** (`/admin/sicherung`) als ZIP-Datei
+herunter. Zum Zurückspielen die ZIP entpacken und den entpackten Ordner an
+`npm run restore` übergeben.
 
 - `exports/` enthält personenbezogene Daten und die Passwort-Hashes — nicht ins
   Repo (steht in `.gitignore`), und eine Kopie außerhalb des Rechners aufbewahren.

@@ -76,10 +76,11 @@ export async function listFiles(supabase, bucket, folder = '') {
   }
 }
 
-// Ort einer Datei in exports/dateien. Der Pfad stammt aus dem Storage und darf
+// Ort einer Datei in exports/dateien — oder unter <root>/<bucket>, wenn ein
+// anderer Ablageort angegeben ist. Der Pfad stammt aus dem Storage und darf
 // nicht aus dem Ordner herausfuehren.
-export function localFile(file) {
-  const base = path.join(FILES_DIR, file.bucket);
+export function localFile(file, root = FILES_DIR) {
+  const base = path.join(root, file.bucket);
   const target = path.resolve(base, file.path);
   if (!target.startsWith(base + path.sep)) throw new Error(`Unzulaessiger Dateipfad: ${file.path}`);
   return target;

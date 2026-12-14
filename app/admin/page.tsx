@@ -7,7 +7,7 @@ import { Footer } from "@/components/footer"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Building2, CalendarDays, ClipboardList, ListTodo, Newspaper, Presentation, ScanLine, Users, ImageIcon, Mail, LogIn, Loader2, Shield, Vote, UserPlus, Ticket } from "lucide-react"
+import { Building2, CalendarDays, DatabaseBackup, ClipboardList, ListTodo, Newspaper, Presentation, ScanLine, Users, ImageIcon, Mail, LogIn, Loader2, Shield, Vote, UserPlus, Ticket } from "lucide-react"
 
 interface AdminLink {
   title: string
@@ -109,6 +109,13 @@ const adminLinks: AdminLink[] = [
     icon: Users,
     page: "benutzer",
   },
+  {
+    title: "Datensicherung",
+    description: "Alle Daten der Seite als ZIP-Datei herunterladen",
+    href: "/admin/sicherung",
+    icon: DatabaseBackup,
+    page: "sicherung",
+  },
 ]
 
 export default function AdminDashboardPage() {
@@ -173,7 +180,8 @@ export default function AdminDashboardPage() {
 
   const canAccess = (page: string) => {
     if (userRole === "admin") return true
-    if (page === "benutzer") return false
+    // Benutzerverwaltung und Datensicherung bleiben Administratoren vorbehalten
+    if (page === "benutzer" || page === "sicherung") return false
     return userPermissions.includes(page)
   }
 
