@@ -1,6 +1,7 @@
 "use client"
 
 import React, { useEffect, useState, useCallback } from "react"
+import Link from "next/link"
 import { Header } from "@/components/header"
 import { Footer } from "@/components/footer"
 import { Button } from "@/components/ui/button"
@@ -51,15 +52,6 @@ export default function AdminEventsPage() {
   const [uploadingVideo, setUploadingVideo] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
-
-  // Password reset
-  const [showPasswordForm, setShowPasswordForm] = useState(false)
-  const [currentPassword, setCurrentPassword] = useState("")
-  const [newPassword, setNewPassword] = useState("")
-  const [confirmPassword, setConfirmPassword] = useState("")
-  const [passwordLoading, setPasswordLoading] = useState(false)
-  const [passwordMessage, setPasswordMessage] = useState("")
-  const [passwordError, setPasswordError] = useState("")
 
   const canEdit = userRole === "admin" || userPermissions.includes("veranstaltungen")
 
@@ -233,40 +225,6 @@ export default function AdminEventsPage() {
     }
   }
 
-  const handlePasswordReset = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setPasswordMessage("")
-    setPasswordError("")
-
-    if (newPassword !== confirmPassword) {
-      setPasswordError("Neue Passwörter stimmen nicht überein.")
-      return
-    }
-
-    setPasswordLoading(true)
-    try {
-      const res = await fetch("/api/auth/reset-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ currentPassword, newPassword }),
-      })
-      const data = await res.json()
-      if (res.ok) {
-        setPasswordMessage(data.message)
-        setCurrentPassword("")
-        setNewPassword("")
-        setConfirmPassword("")
-        setTimeout(() => setShowPasswordForm(false), 2000)
-      } else {
-        setPasswordError(data.error || "Fehler beim Ändern.")
-      }
-    } catch {
-      setPasswordError("Verbindungsfehler.")
-    } finally {
-      setPasswordLoading(false)
-    }
-  }
-
   const handleDelete = async (id: string) => {
     if (!confirm("Möchten Sie dieses Event wirklich löschen?")) return
     try {
@@ -363,48 +321,13 @@ export default function AdminEventsPage() {
             <p className="text-xl text-muted-foreground">
               Erstellen, bearbeiten und löschen Sie Events
             </p>
-            <Button
-              variant="outline"
-              size="sm"
-              className="mt-4 gap-2"
-              onClick={() => {
-                setShowPasswordForm(!showPasswordForm)
-                setPasswordMessage("")
-                setPasswordError("")
-                setCurrentPassword("")
-                setNewPassword("")
-                setConfirmPassword("")
-              }}
-            >
-              <KeyRound className="h-4 w-4" />
-              Passwort ändern
+            <Button variant="outline" size="sm" className="mt-4 gap-2" asChild>
+              <Link href="/konto">
+                <KeyRound className="h-4 w-4" />
+                Passwort ändern
+              </Link>
             </Button>
           </div>
-
-          {showPasswordForm && (
-            <div className="max-w-md mx-auto mt-6 bg-background p-6 rounded-xl border">
-              <h2 className="text-lg font-bold mb-4">Passwort ändern</h2>
-              <form onSubmit={handlePasswordReset} className="space-y-3">
-                <div>
-                  <Label htmlFor="currentPw">Aktuelles Passwort</Label>
-                  <Input id="currentPw" type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required />
-                </div>
-                <div>
-                  <Label htmlFor="newPw">Neues Passwort</Label>
-                  <Input id="newPw" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required minLength={6} />
-                </div>
-                <div>
-                  <Label htmlFor="confirmPw">Neues Passwort bestätigen</Label>
-                  <Input id="confirmPw" type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required minLength={6} />
-                </div>
-                <Button type="submit" disabled={passwordLoading} className="w-full">
-                  {passwordLoading ? (<><Loader2 className="h-4 w-4 animate-spin mr-2" />Wird geändert...</>) : "Passwort ändern"}
-                </Button>
-                {passwordError && <p className="text-destructive text-sm text-center">{passwordError}</p>}
-                {passwordMessage && <p className="text-green-600 text-sm text-center">{passwordMessage}</p>}
-              </form>
-            </div>
-          )}
         </section>
 
         <section className="py-12 px-6 bg-background">

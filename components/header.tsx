@@ -3,7 +3,7 @@
 import Link from "next/link"
 import Image from "next/image"
 import { useState, useEffect, useCallback } from "react"
-import { Menu, X, Globe, LogOut, LogIn, ChevronDown } from "lucide-react"
+import { Menu, X, Globe, LogOut, LogIn, ChevronDown, UserRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -127,10 +127,19 @@ export function Header() {
           </DropdownMenu>
 
           {authenticated ? (
-            <Button variant="ghost" size="sm" className="gap-2" onClick={handleLogout} aria-label={t.nav.logout}>
-              <LogOut className="h-4 w-4" />
-              <span className="hidden sm:inline text-sm">{t.nav.logout}</span>
-            </Button>
+            <>
+              {/* Eigenes Konto (Passwort aendern) — fuer alle Angemeldeten */}
+              <Button variant="ghost" size="sm" className="gap-2" asChild>
+                <Link href="/konto" aria-label={t.nav.account} title={t.nav.account}>
+                  <UserRound className="h-4 w-4" />
+                  <span className="hidden 2xl:inline text-sm">{t.nav.account}</span>
+                </Link>
+              </Button>
+              <Button variant="ghost" size="sm" className="gap-2" onClick={handleLogout} aria-label={t.nav.logout}>
+                <LogOut className="h-4 w-4" />
+                <span className="hidden sm:inline text-sm">{t.nav.logout}</span>
+              </Button>
+            </>
           ) : (
             <Button variant="ghost" size="sm" className="gap-2" asChild>
               <Link href="/login" aria-label={t.nav.login}>
@@ -182,12 +191,21 @@ export function Header() {
             </div>
 
             {authenticated ? (
-              <button
-                onClick={() => { setMobileMenuOpen(false); handleLogout() }}
-                className="block text-base font-medium text-destructive hover:text-destructive/80 transition-colors"
-              >
-                {t.nav.logout}
-              </button>
+              <>
+                <Link
+                  href="/konto"
+                  className="block text-base font-medium text-muted-foreground hover:text-foreground transition-colors"
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  {t.nav.account}
+                </Link>
+                <button
+                  onClick={() => { setMobileMenuOpen(false); handleLogout() }}
+                  className="block text-start text-base font-medium text-destructive hover:text-destructive/80 transition-colors"
+                >
+                  {t.nav.logout}
+                </button>
+              </>
             ) : (
               <Link
                 href="/login"

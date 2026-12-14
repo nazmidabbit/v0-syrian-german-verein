@@ -26,6 +26,7 @@ export const translations = {
       tasks: "Meine Aufgaben",
       login: "Anmelden",
       logout: "Abmelden",
+      account: "Mein Konto",
     },
 
     // 404 und Fehlerseite
@@ -730,6 +731,29 @@ export const translations = {
       },
     },
 
+    // Eigenes Konto (Passwort aendern)
+    account: {
+      pageTitle: "Mein Konto",
+      signedInAs: "Angemeldet als",
+      changePassword: "Passwort ändern",
+      currentPassword: "Aktuelles Passwort",
+      newPassword: "Neues Passwort",
+      confirmPassword: "Neues Passwort bestätigen",
+      hint: "Mindestens 8 Zeichen.",
+      submit: "Passwort ändern",
+      saving: "Wird geändert...",
+      success: "Ihr Passwort wurde geändert.",
+      tooShort: "Das neue Passwort muss mindestens 8 Zeichen lang sein.",
+      mismatch: "Die neuen Passwörter stimmen nicht überein.",
+      sameAsOld: "Das neue Passwort muss sich vom aktuellen unterscheiden.",
+      wrongPassword: "Das aktuelle Passwort ist falsch.",
+      tooManyAttempts: "Zu viele Versuche. Bitte versuchen Sie es später erneut.",
+      genericError: "Das Passwort konnte nicht geändert werden.",
+      connectionError: "Verbindungsfehler.",
+      loginRequired: "Bitte melden Sie sich an, um Ihr Passwort zu ändern.",
+      login: "Anmelden",
+    },
+
     // App-Installation (PWA)
     pwa: {
       installTitle: "App installieren",
@@ -772,6 +796,7 @@ export const translations = {
       tasks: "مهامي",
       login: "تسجيل الدخول",
       logout: "تسجيل الخروج",
+      account: "حسابي",
     },
 
     // 404 und Fehlerseite
@@ -1473,6 +1498,29 @@ export const translations = {
         "72": "قبل 3 أيام",
         "168": "قبل أسبوع",
       },
+    },
+
+    // Eigenes Konto (Passwort aendern)
+    account: {
+      pageTitle: "حسابي",
+      signedInAs: "تم تسجيل الدخول باسم",
+      changePassword: "تغيير كلمة المرور",
+      currentPassword: "كلمة المرور الحالية",
+      newPassword: "كلمة المرور الجديدة",
+      confirmPassword: "تأكيد كلمة المرور الجديدة",
+      hint: "8 أحرف على الأقل.",
+      submit: "تغيير كلمة المرور",
+      saving: "جاري التغيير...",
+      success: "تم تغيير كلمة المرور.",
+      tooShort: "يجب أن تتكون كلمة المرور الجديدة من 8 أحرف على الأقل.",
+      mismatch: "كلمتا المرور الجديدتان غير متطابقتين.",
+      sameAsOld: "يجب أن تختلف كلمة المرور الجديدة عن الحالية.",
+      wrongPassword: "كلمة المرور الحالية غير صحيحة.",
+      tooManyAttempts: "محاولات كثيرة جداً. يرجى المحاولة لاحقاً.",
+      genericError: "تعذّر تغيير كلمة المرور.",
+      connectionError: "خطأ في الاتصال.",
+      loginRequired: "يرجى تسجيل الدخول لتغيير كلمة المرور.",
+      login: "تسجيل الدخول",
     },
 
     // App-Installation (PWA)

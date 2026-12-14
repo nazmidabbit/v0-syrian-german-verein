@@ -6,7 +6,9 @@
     "build": "next build",
     "dev": "next dev",
     "lint": "eslint .",
-    "start": "next start"
+    "start": "next start",
+    "backup": "node scripts/backup-all.mjs",
+    "restore": "node scripts/restore-all.mjs"
   },
   "dependencies": {
     "@fontsource/outfit": "^5.2.8",

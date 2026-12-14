@@ -17,7 +17,7 @@ Live: **https://sygs.de** · Hosting: Vercel · Datenbank und Dateien: Supabase
 | Wahlen | Abstimmung für freigeschaltete Mitglieder | Wahlen und Kandidaten anlegen, auswerten |
 | Aufgaben | eigene Aufgaben (angemeldet) | zuweisen, Fristen, E-Mail-Erinnerungen |
 | Mailbox | — | Postfach info@sygs.de lesen, antworten, weiterleiten |
-| Benutzer | Registrierung, E-Mail-Bestätigung | freischalten, Rollen und Berechtigungen |
+| Benutzer | Registrierung, E-Mail-Bestätigung, eigenes Passwort ändern (`/konto`) | freischalten, Rollen und Berechtigungen |
 | Sonstiges | Galerie, Spenden, Vorstand, Satzung, FAQ, Projekte, Kontakt, Impressum, Datenschutz | Büros (Stammdaten), Bilder |
 
 Anleitungen für den Verein liegen unter `docs/` (App-Installation, Einlass mit QR-Code).
@@ -62,6 +62,31 @@ Reihenfolge ausführen:
 
 Die Tabellen `users`, `events`, `news` und `images` sowie der Storage-Bucket
 `uploads` (öffentlich lesbar) stammen aus der ersten Einrichtung.
+
+## Datensicherung
+
+```bash
+npm run backup                                              # Vollsicherung nach exports/
+npm run restore -- exports/sicherung-<datum>_<uhrzeit>      # Probelauf, schreibt nichts
+npm run restore -- exports/sicherung-<datum>_<uhrzeit> --apply
+```
+
+`npm run backup` sichert alle Tabellen (`datenbank.json`) und alle Dateien aus dem
+Storage (`exports/dateien/`, je Lauf nur die neuen). Neue Tabellen kommen von
+selbst dazu. Das Skript liest nur.
+
+`npm run restore` legt standardmäßig nur an, was fehlt (gelöschte Zeilen und
+Dateien). Mit `--ueberschreiben` werden auch vorhandene Zeilen und geänderte
+Dateien auf den Stand der Sicherung zurückgesetzt; mit `--tabellen=a,b` nur
+einzelne Tabellen. Was nach der Sicherung dazukam, wird nicht gelöscht.
+
+- `exports/` enthält personenbezogene Daten und die Passwort-Hashes — nicht ins
+  Repo (steht in `.gitignore`), und eine Kopie außerhalb des Rechners aufbewahren.
+- Regelmäßig sichern, mindestens vor und nach jeder Veranstaltung.
+- Nach einem Angriff zuerst die Zugänge tauschen (Supabase Service-Role-Key,
+  `JWT_SECRET`, SMTP-Passwort, Passwörter der Admins), dann zurückspielen.
+- Nicht in der Sicherung: der Programmcode (liegt in Git) und die
+  Umgebungsvariablen (`.env`, Vercel).
 
 ## Hilfsskripte
 
