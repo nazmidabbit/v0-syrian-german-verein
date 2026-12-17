@@ -7,7 +7,7 @@ import { Footer } from "@/components/footer"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Building2, CalendarDays, DatabaseBackup, ClipboardList, ListTodo, Newspaper, Presentation, ScanLine, Users, ImageIcon, Mail, LogIn, Loader2, Shield, Vote, UserPlus, Ticket } from "lucide-react"
+import { Building2, CalendarDays, DatabaseBackup, ClipboardList, ListTodo, Newspaper, Presentation, ScanLine, Users, ImageIcon, Mail, LogIn, Loader2, Shield, Vote, UserPlus, Ticket, Warehouse } from "lucide-react"
 
 interface AdminLink {
   title: string
@@ -52,6 +52,13 @@ const adminLinks: AdminLink[] = [
     href: "/admin/aufgaben",
     icon: ListTodo,
     page: "aufgaben",
+  },
+  {
+    title: "Lager",
+    description: "Artikel, Lagerorte, Buchungen und Bedarf je Veranstaltung",
+    href: "/admin/lager",
+    icon: Warehouse,
+    page: "lager",
   },
   {
     title: "Büros",
